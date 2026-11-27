@@ -10,7 +10,7 @@ function pad(value: number): string {
  * Format a date in local time as a filename-safe, sortable timestamp (no colons, which Windows forbids).
  *  - e.g. 2026-10-03 14:30:25 becomes "2026-10-03-143025"
  */
-export function formatFilenameTimestamp(date: Date): string {
+function formatFilenameTimestamp(date: Date): string {
     const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
     return `${day}-${time}`;

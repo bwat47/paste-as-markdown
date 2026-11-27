@@ -36,7 +36,7 @@ void joplin.plugins.register({
 
         let promptForPasteOptions = useSavedPasteOptions;
         try {
-            promptForPasteOptions = await createPasteOptionsDialog();
+            promptForPasteOptions = await createPasteOptionsDialog(joplin.views.dialogs);
         } catch (err) {
             logger.error('Failed to create paste options dialog; pastes will use saved settings', err);
         }

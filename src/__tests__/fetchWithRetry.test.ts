@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchWithRetry, isRetryableStatus } from '../resources/fetchWithRetry';
+import { fetchWithRetry } from '../resources/fetchWithRetry';
 
 const URL = 'https://example.com/image.png';
 const RETRIES = 2;
@@ -9,16 +9,6 @@ const BASE_DELAY_MS = 10;
 function response(status: number): Response {
     return new Response(null, { status });
 }
-
-describe('isRetryableStatus', () => {
-    test.each([408, 429, 500, 503, 599])('retries %i', (status) => {
-        expect(isRetryableStatus(status)).toBe(true);
-    });
-
-    test.each([400, 404, 499, 600])('does not retry %i', (status) => {
-        expect(isRetryableStatus(status)).toBe(false);
-    });
-});
 
 describe('fetchWithRetry', () => {
     const fetchMock = vi.fn<typeof fetch>();
@@ -43,12 +33,22 @@ describe('fetchWithRetry', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    test('returns a non-retryable response immediately', async () => {
-        fetchMock.mockResolvedValueOnce(response(404));
+    test.each([408, 429, 500, 503, 599])('retries HTTP %i', async (status) => {
+        fetchMock.mockResolvedValue(response(status));
+
+        const pending = fetchWithRetry(URL, {}, 1, BASE_DELAY_MS);
+        await vi.runAllTimersAsync();
+
+        expect((await pending).status).toBe(status);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    test.each([400, 404, 499])('returns non-retryable HTTP %i immediately', async (status) => {
+        fetchMock.mockResolvedValueOnce(response(status));
 
         const resp = await fetchWithRetry(URL, {}, RETRIES, BASE_DELAY_MS);
 
-        expect(resp.status).toBe(404);
+        expect(resp.status).toBe(status);
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 

@@ -5,7 +5,7 @@ const SERVER_ERROR_MAX_EXCLUSIVE = 600;
 const BACKOFF_FACTOR = 2;
 
 /** Whether an HTTP status is worth retrying: 408, 429 or any 5xx. */
-export function isRetryableStatus(status: number): boolean {
+function isRetryableStatus(status: number): boolean {
     return RETRYABLE_STATUSES.has(status) || (status >= SERVER_ERROR_MIN && status < SERVER_ERROR_MAX_EXCLUSIVE);
 }
 

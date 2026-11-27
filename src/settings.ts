@@ -14,6 +14,7 @@ export const SETTINGS = {
 
 type SettingKey = (typeof SETTINGS)[keyof typeof SETTINGS];
 
+// fallow-ignore-next-line test-only-export -- shared with test helpers so test fixtures stay in sync with production defaults.
 export const DEFAULT_PASTE_OPTIONS = {
     includeImages: true,
     convertImagesToResources: false,

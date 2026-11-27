@@ -1,3 +1,4 @@
+// fallow-ignore-next-line test-only-export -- shared with unit tests to verify the expiration boundary without hardcoding the duration.
 export const EDITOR_CONTEXT_MENU_EVENT_GRACE_MS = 1000;
 
 export interface ContextMenuOriginTracker {

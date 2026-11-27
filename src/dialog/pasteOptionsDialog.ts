@@ -1,7 +1,16 @@
-import joplin from 'api';
+import type { ButtonSpec, DialogResult, ViewHandle } from 'api/types';
 import logger from '../logger';
 import { LIST_INDENTATION_LABELS, PASTE_OPTION_LABELS, SETTINGS } from '../settings';
 import { LIST_INDENTATION, type ListIndentation, type PasteOptions, type PasteOptionsPrompt } from '../types';
+
+/** The subset of Joplin's dialog API needed by the paste options dialog. */
+interface JoplinDialogApi {
+    create(id: string): Promise<ViewHandle>;
+    setButtons(handle: ViewHandle, buttons: ButtonSpec[]): Promise<unknown>;
+    addScript(handle: ViewHandle, scriptPath: string): Promise<void>;
+    setHtml(handle: ViewHandle, html: string): Promise<unknown>;
+    open(handle: ViewHandle): Promise<DialogResult>;
+}
 
 const DIALOG_ID = 'pasteOptionsDialog';
 const DIALOG_SCRIPT = './dialog/webview/pasteOptionsDialog.js';
@@ -55,7 +64,7 @@ function renderListIndentationSelect(options: PasteOptions): string {
 }
 
 /** Builds the dialog form, pre-filled from the given options. All interpolated values are static constants. */
-export function buildPasteOptionsDialogHtml(options: PasteOptions): string {
+function buildPasteOptionsDialogHtml(options: PasteOptions): string {
     const checkboxes = BOOLEAN_OPTIONS.map((name) => renderCheckbox(name, options)).join('');
     return (
         // tabindex lets the webview script focus the form, so key events reach the dialog when it opens.
@@ -77,7 +86,7 @@ function isListIndentation(value: unknown): value is ListIndentation {
  * Browsers omit unchecked and disabled checkboxes from form data, so an absent checkbox means `false`.
  * If the form data is missing entirely, the defaults are used unchanged.
  */
-export function parsePasteOptionsFormData(formData: unknown, defaults: PasteOptions): PasteOptions {
+function parsePasteOptionsFormData(formData: unknown, defaults: PasteOptions): PasteOptions {
     const form = (formData as Record<string, unknown> | undefined)?.[FORM_NAME];
     if (!form || typeof form !== 'object') {
         logger.warn('Paste options dialog returned no form data; using saved settings');
@@ -99,8 +108,7 @@ export function parsePasteOptionsFormData(formData: unknown, defaults: PasteOpti
  * Creates the per-paste options dialog and returns a prompt that opens it.
  * Must be called once, during plugin startup.
  */
-export async function createPasteOptionsDialog(): Promise<PasteOptionsPrompt> {
-    const dialogs = joplin.views.dialogs;
+export async function createPasteOptionsDialog(dialogs: JoplinDialogApi): Promise<PasteOptionsPrompt> {
     const handle = await dialogs.create(DIALOG_ID);
     await dialogs.setButtons(handle, [
         { id: BUTTON_IDS.PASTE, title: 'Paste' },

@@ -2,7 +2,7 @@ import { assert, beforeEach, describe, expect, test, vi, type Mock } from 'vites
 
 import { SettingItemType, type SettingItem } from 'api/types';
 import logger from '../logger';
-import { DEFAULT_PASTE_OPTIONS, loadPasteSettings, registerPluginSettings, SETTINGS } from '../settings';
+import { loadPasteSettings, registerPluginSettings, SETTINGS } from '../settings';
 import { LIST_INDENTATION } from '../types';
 
 vi.mock('api');
@@ -39,27 +39,27 @@ describe('settings', () => {
         expect(Object.keys(registered)).toEqual(Object.values(SETTINGS));
         expect(registered).toMatchObject({
             [SETTINGS.INCLUDE_IMAGES]: {
-                value: DEFAULT_PASTE_OPTIONS.includeImages,
+                value: true,
                 type: SettingItemType.Bool,
                 section: 'pasteAsMarkdown',
             },
             [SETTINGS.CONVERT_IMAGES_TO_RESOURCES]: {
-                value: DEFAULT_PASTE_OPTIONS.convertImagesToResources,
+                value: false,
                 type: SettingItemType.Bool,
                 section: 'pasteAsMarkdown',
             },
             [SETTINGS.NORMALIZE_QUOTES]: {
-                value: DEFAULT_PASTE_OPTIONS.normalizeQuotes,
+                value: true,
                 type: SettingItemType.Bool,
                 section: 'pasteAsMarkdown',
             },
             [SETTINGS.FORCE_TIGHT_LISTS]: {
-                value: DEFAULT_PASTE_OPTIONS.forceTightLists,
+                value: false,
                 type: SettingItemType.Bool,
                 section: 'pasteAsMarkdown',
             },
             [SETTINGS.LIST_INDENTATION]: {
-                value: DEFAULT_PASTE_OPTIONS.listIndentation,
+                value: LIST_INDENTATION.TABS,
                 type: SettingItemType.String,
                 section: 'pasteAsMarkdown',
                 isEnum: true,
@@ -108,7 +108,13 @@ describe('settings', () => {
         });
 
         await expect(loadPasteSettings()).resolves.toEqual({
-            options: DEFAULT_PASTE_OPTIONS,
+            options: {
+                includeImages: true,
+                convertImagesToResources: false,
+                normalizeQuotes: true,
+                forceTightLists: false,
+                listIndentation: LIST_INDENTATION.TABS,
+            },
             showPasteOptionsDialog: false,
         });
         // Each payload is distinct, so matching all three against an exact call count pins the
