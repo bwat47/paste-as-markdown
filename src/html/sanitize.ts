@@ -33,7 +33,7 @@ export function sanitizeHtml(content: DocumentFragment, includeImages: boolean):
     const purifier = createDOMPurify(window);
     purifier.addHook('afterSanitizeAttributes', restrictInputsToCheckboxes);
     const sanitized = purifier.sanitize(content, { ...buildSanitizerConfig({ includeImages }), RETURN_DOM: true });
-    if (!isHtmlElement(sanitized)) {
+    if (!sanitized || !isHtmlElement(sanitized)) {
         throw new Error('Sanitizer did not return an HTML element');
     }
     return sanitized;
