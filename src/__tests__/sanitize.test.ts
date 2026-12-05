@@ -3,11 +3,20 @@ import { describe, expect, test } from 'vitest';
 import { sanitizeHtml } from '../html/sanitize';
 
 function sanitize(html: string): string {
-    const content = document.createRange().createContextualFragment(html);
-    return sanitizeHtml(content, true).innerHTML;
+    const { body } = new DOMParser().parseFromString(html, 'text/html');
+    return sanitizeHtml(body, true).innerHTML;
 }
 
 describe('HTML sanitizer', () => {
+    test('strips unsafe attributes from the body root', () => {
+        const { body } = new DOMParser().parseFromString(
+            '<body onload="alert(1)" style="color: red"><p onclick="alert(2)">hi</p></body>',
+            'text/html'
+        );
+
+        expect(sanitizeHtml(body, true).outerHTML).toBe('<body><p>hi</p></body>');
+    });
+
     test('preserves data URI images', () => {
         expect(sanitize('<img src="data:image/png;base64,AAAA" alt="pasted">')).toBe(
             '<img src="data:image/png;base64,AAAA" alt="pasted">'

@@ -210,4 +210,10 @@ describe('code block normalization & language inference', () => {
         expect(lines[lines.length - 2]).toContain('greet("World");');
         expect(lines[lines.length - 1]).toBe('```');
     });
+
+    test('does not infer code block language from body classes', async () => {
+        const html = '<body class="lang-go"><pre><code>plain text</code></pre></body>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown.trim()).toBe('```\nplain text\n```');
+    });
 });

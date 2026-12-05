@@ -3,9 +3,6 @@ import type { Config } from 'dompurify';
 // Centralized DOMPurify configuration so adjustments (e.g., adding 'sup','sub','del','mark')
 // can be made in one place.
 const SANITIZER_ALLOWED_TAGS_BASE = [
-    // DOMPurify's own root, not pasted content (the parser never nests <body> in content). Allowing it
-    // keeps DOMPurify from "removing" the root, which deep-clones every child to keep the content.
-    'body',
     'a',
     'p',
     'div',

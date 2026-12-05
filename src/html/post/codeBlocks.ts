@@ -485,9 +485,10 @@ function collectClassSources(pre: HTMLElement, code: HTMLElement): string[] {
     };
     collect(pre, true);
     collect(code, true);
-    // also walk up a few ancestors for wrapper language hints
+    // also walk up a few ancestors for wrapper language hints, stopping before document roots
     let parent: Element | null = pre.parentElement;
     for (let i = 0; i < MAX_ANCESTOR_DEPTH && parent; i++) {
+        if (parent.tagName === 'BODY' || parent.tagName === 'HTML') break;
         collect(parent);
         parent = parent.parentElement;
     }

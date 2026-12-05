@@ -63,13 +63,6 @@ function parseHtmlToBody(html: string): HTMLElement | null {
     }
 }
 
-/** Move a body's children into a fragment (leaving the body empty) without re-parsing them. */
-function extractBodyContents(body: HTMLElement): DocumentFragment {
-    const range = body.ownerDocument.createRange();
-    range.selectNodeContents(body);
-    return range.extractContents();
-}
-
 /** Convert images to Joplin resources if enabled. Returns empty metadata if disabled. */
 async function handleImageConversion(body: HTMLElement, options: PasteOptions): Promise<ResourceConversionMeta> {
     if (!options.includeImages || !options.convertImagesToResources) {
@@ -110,7 +103,7 @@ export async function processHtml(
         // 3. Sanitize (security boundary). Returns a sanitized DOM clone; no serialize/re-parse.
         let body: HTMLElement;
         try {
-            body = sanitizeHtml(extractBodyContents(rawBody), options.includeImages);
+            body = sanitizeHtml(rawBody, options.includeImages);
         } catch (cause) {
             throw new HtmlProcessingError('sanitize-failed', cause);
         }
