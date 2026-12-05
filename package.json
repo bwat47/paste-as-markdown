@@ -28,19 +28,19 @@
         "publish"
     ],
     "devDependencies": {
-        "@bwat47/joplin-plugin-scripts": "^2.0.0",
+        "@bwat47/joplin-plugin-scripts": "^2.0.1",
         "@types/node": "^24.19.2",
         "@types/turndown": "^5.0.6",
-        "@vitest/coverage-v8": "^5.1.1",
+        "@vitest/coverage-v8": "^5.1.2",
         "eslint-plugin-regexp": "^3.3.3",
-        "fallow": "^3.50.0",
-        "fallow-type-aware": "^3.50.0",
+        "fallow": "^3.53.0",
+        "fallow-type-aware": "^3.53.0",
         "jsdom": "^31.0.1",
-        "oxfmt": "^0.80.0",
-        "oxlint": "^1.95.0",
+        "oxfmt": "^0.81.0",
+        "oxlint": "^1.96.0",
         "oxlint-tsgolint": "^7.0.2009",
         "typescript": "^7.0.2",
-        "vitest": "^5.1.1"
+        "vitest": "^5.1.2"
     },
     "dependencies": {
         "@bwat47/turndown-plugin-gfm": "1.1.2",
