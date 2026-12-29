@@ -73,7 +73,10 @@ function mockChunkedResponse(contentType: string | null, bytes: Uint8Array, read
 /** Promise that never resolves and rejects only when `signal` aborts. */
 function rejectOnAbort(signal: AbortSignal | undefined): Promise<never> {
     return new Promise((_resolve, reject) => {
-        if (signal?.aborted) return reject(new Error('abort'));
+        if (signal?.aborted) {
+            reject(new Error('abort'));
+            return;
+        }
         signal?.addEventListener('abort', () => reject(new Error('abort')));
     });
 }
