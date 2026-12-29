@@ -6,15 +6,13 @@
  * of whitespace into a single space and trims the result.
  */
 export function normalizeAltText(raw: string): string {
-    return (
-        raw
-            // ASCII control characters (including CR/LF/TAB) and DEL
-            // oxlint-disable-next-line no-control-regex
-            .replace(/[\u0000-\u001F\u007F]/g, ' ')
-            // Common Unicode separators (NBSP and general separators)
-            .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, ' ')
-            // Collapse runs of whitespace
-            .replace(/\s+/g, ' ')
-            .trim()
-    );
+    return raw
+        // ASCII control characters (including CR/LF/TAB) and DEL
+        // oxlint-disable-next-line no-control-regex
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        // Common Unicode separators (NBSP and general separators)
+        .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, ' ')
+        // Collapse runs of whitespace
+        .replace(/\s+/g, ' ')
+        .trim();
 }
