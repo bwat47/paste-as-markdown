@@ -29,7 +29,7 @@
         "publish"
     ],
     "devDependencies": {
-        "@bwat47/joplin-plugin-scripts": "^2.0.2",
+        "@bwat47/joplin-plugin-scripts": "^2.0.3",
         "@types/node": "^24.19.2",
         "@types/turndown": "^5.0.6",
         "@vitest/coverage-v8": "^5.1.2",
