@@ -46,7 +46,7 @@
     "dependencies": {
         "@bwat47/turndown-plugin-gfm": "1.2.0",
         "@lezer/markdown": "^1.8.1",
-        "dompurify": "^3.5.2",
+        "dompurify": "^3.5.3",
         "file-type": "^22.4.0",
         "turndown": "7.2.5"
     }
