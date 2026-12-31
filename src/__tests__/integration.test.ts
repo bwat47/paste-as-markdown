@@ -129,6 +129,15 @@ describe('integration: convertHtmlToMarkdown', () => {
         expect(markdown).toBe(expected);
     });
 
+    test('normalizes quotes and protects literal tags in pre-wrapped table captions and cells', async () => {
+        const html =
+            '<pre><table><caption>“Tags” &lt;em&gt;</caption>' +
+            '<tr><td>“Cell”</td><td>&lt;strong&gt;</td></tr></table></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+
+        expect(markdown).toContain('"Tags" `<em>`\n\n| "Cell" | `<strong>` |');
+    });
+
     test('leading blank line trimming keeps internal paragraph spacing', async () => {
         const html = '<p>First para</p><p>Second para</p>';
         const { markdown: md } = await convertHtmlToMarkdown(html);

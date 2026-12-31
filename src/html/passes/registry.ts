@@ -11,6 +11,7 @@ import {
     unwrapTightListItemParagraphs,
 } from '../post/lists';
 import { protectLiteralHtmlTagMentions } from '../post/literals';
+import { unwrapPreWrappedTables } from '../post/tableWrappers';
 import { neutralizeCodeBlocksPreSanitize } from '../pre/codeNeutralize';
 import { pruneNonImageAnchorChildren } from '../pre/imageAnchorCleanup';
 import { promoteImageSizingStylesToAttributes } from '../pre/imageSizing';
@@ -119,9 +120,13 @@ export const PROCESSING_PASSES: PassCollections = {
             execute: (body) => unwrapTightListItemParagraphs(body),
         },
         {
+            name: 'Unwrap pre-wrapped tables',
+            // Text normalization and literal HTML protection both skip descendants of <pre>.
+            execute: (body) => unwrapPreWrappedTables(body),
+        },
+        {
             name: 'Post-sanitize text normalization',
-            // Run again because anchor flattening and heading cleanup can expose text that the first
-            // pass skipped inside <pre> or <code> elements.
+            // Earlier passes can expose text that the first pass skipped inside <pre> or <code>.
             execute: (body, options) => normalizeTextCharacters(body, options.normalizeQuotes),
         },
         {

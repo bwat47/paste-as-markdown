@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { normalizeCodeBlocks } from '../html/post/codeBlocks';
-import { neutralizeCodeBlocksPreSanitize } from '../html/pre/codeNeutralize';
 
 function parseBody(html: string): HTMLElement {
     const document = new DOMParser().parseFromString(html, 'text/html');
@@ -9,20 +8,6 @@ function parseBody(html: string): HTMLElement {
 }
 
 describe('normalizeCodeBlocks', () => {
-    it('unwraps tables that are mistakenly wrapped in pre elements', () => {
-        const body = parseBody(
-            '<!doctype html><body><pre class="foo"><table><tbody><tr><td>cell</td></tr></tbody></table></pre></body>'
-        );
-
-        neutralizeCodeBlocksPreSanitize(body);
-        normalizeCodeBlocks(body);
-
-        expect(body.querySelector('pre')).toBeNull();
-        const table = body.querySelector('table');
-        expect(table).not.toBeNull();
-        expect(table?.querySelectorAll('tr').length).toBe(1);
-    });
-
     it('converts CodeMirror editors into normalized pre/code blocks', () => {
         const body = parseBody(
             [

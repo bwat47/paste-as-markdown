@@ -9,7 +9,7 @@
  *  - Infer language from common class patterns and apply a normalized class="language-xxx" (aliases mapped)
  */
 
-import { isElement, isHtmlElement, isTextNode, onlyContains, unwrapElement } from '../shared/dom';
+import { isElement, isHtmlElement, isTextNode, onlyContains } from '../shared/dom';
 import { isHighlightLanguage } from './highlightLanguages';
 
 /** Attribute used to carry a collapsed wrapper's classes onto the <pre> for later language inference. */
@@ -98,9 +98,6 @@ export function normalizeCodeBlocks(body: HTMLElement): void {
     convertCodeMirrorEditors(body);
     const pres = findAndUnwrapCodeBlocks(body);
     pres.forEach((pre) => {
-        if (unwrapTableWrappedPre(pre)) {
-            return;
-        }
         ensureCodeElement(pre);
         removeUIElements(pre);
         removeAdjacentUIContainers(pre);
@@ -210,17 +207,6 @@ function detachPreFromWrapper(wrapperEl: HTMLElement, pre: HTMLElement): void {
             .filter((cls) => cls && !HIGHLIGHT_CLASS.test(cls))
             .join(' ');
     }
-}
-
-// Some sources (e.g. claude web chat) wrap tables in pre tags
-function unwrapTableWrappedPre(pre: HTMLElement): boolean {
-    const table = pre.querySelector('table');
-    if (!table) return false;
-    if (table.parentElement !== pre) return false;
-    if (!onlyContains(pre, table)) return false;
-    if (!pre.parentElement) return false;
-    unwrapElement(pre);
-    return true;
 }
 
 function ensureCodeElement(pre: HTMLElement): void {
