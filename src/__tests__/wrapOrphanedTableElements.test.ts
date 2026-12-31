@@ -20,8 +20,7 @@ describe('wrapOrphanedTableElements', () => {
     });
 
     test.each([
-        // A caption never arrives without rows in a real fragment; wrapping it alone would produce a
-        // cell-less table that the GFM plugin drops, losing the text.
+        // The HTML parser keeps standalone caption text even without a table wrapper.
         ['caption-only fragment', '<caption>Cap</caption>'],
         ['<table> already present', '<table><tr><td>X</td></tr></table>'],
         ['non-table HTML', '<p>Not a table</p>'],

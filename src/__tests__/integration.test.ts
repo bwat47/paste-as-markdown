@@ -97,7 +97,7 @@ describe('integration: convertHtmlToMarkdown', () => {
         );
     });
 
-    test('keeps table caption text even though the GFM plugin drops caption elements', async () => {
+    test('places table caption text above the table', async () => {
         const html =
             '<table><caption>Sales for 2025</caption>' +
             '<thead><tr><th>A</th><th>B</th></tr></thead>' +
@@ -105,8 +105,7 @@ describe('integration: convertHtmlToMarkdown', () => {
             '<tfoot><tr><td>sum</td><td>3</td></tr></tfoot></table>';
         const { markdown } = await convertHtmlToMarkdown(html);
 
-        // Caption text is lifted into its own block before the table; leaving the caption element
-        // in place would hand it to the plugin's tableCaption rule, which discards it.
+        // The sanitizer keeps <caption> so the GFM plugin can emit it as its own block.
         expect(markdown).toMatch(/^Sales for 2025\n\n\| A/);
         // tfoot rows stay part of the table body.
         expect(markdown).toContain('| sum | 3   |');
@@ -118,6 +117,11 @@ describe('integration: convertHtmlToMarkdown', () => {
             'a <pre>-wrapped table, which still unwraps to a table',
             '<pre><table><caption>Cap</caption><tr><td>A</td><td>B</td></tr></table></pre>',
             'Cap\n\n| A   | B   |\n| --- | --- |',
+        ],
+        [
+            'a table with several captions',
+            '<table><caption>One</caption><caption>Two</caption><tr><td>A</td><td>B</td></tr></table>',
+            'One\n\nTwo\n\n| A   | B   |\n| --- | --- |',
         ],
     ])('keeps caption text out of %s', async (_, html, expected) => {
         const { markdown } = await convertHtmlToMarkdown(html);
@@ -404,6 +408,11 @@ describe('integration: convertHtmlToMarkdown', () => {
             'flattens table internals in anchors so no table rows leak into link text',
             '<a href="https://example.com"><table><thead><tr><th>Head</th></tr></thead><tbody><tr><td>Cell</td></tr></tbody></table></a>',
             '[Head Cell](https://example.com)',
+        ],
+        [
+            'keeps the caption text of a table flattened inside an anchor',
+            '<a href="https://example.com"><table><caption>Cap</caption><tr><td>Cell</td></tr></table></a>',
+            '[Cap Cell](https://example.com)',
         ],
         [
             'does not add leading whitespace for a compact empty block in an anchor',

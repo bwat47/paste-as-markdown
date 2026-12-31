@@ -1,7 +1,6 @@
 // Tags that are only valid inside <table>, matched against raw clipboard HTML before sanitization,
-// so this list is independent of the sanitizer allowlist. 'caption' is excluded on purpose: a
-// caption never appears without rows in a real fragment, and wrapping a caption-only fragment in a
-// <table> would feed it to a table rule that drops cell-less tables, losing the text.
+// so this list is independent of the sanitizer allowlist. A standalone <caption> needs no wrapper
+// to preserve its text. When rows are present, they trigger wrapping of the entire fragment.
 const ORPHANABLE_TABLE_TAGS = ['colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'] as const;
 
 // Matches an opening tag for any table-only element, e.g. `<tr>`, `<td class="x">`, `<col/>`.

@@ -37,6 +37,7 @@ const LINE_BREAKING_TAGS = [
     'h6',
     'hr',
     'table',
+    'caption',
     'thead',
     'tbody',
     'tfoot',

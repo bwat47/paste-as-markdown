@@ -50,10 +50,11 @@ const SANITIZER_ALLOWED_TAGS_BASE = [
     'h4',
     'h5',
     'h6',
-    // Table structure only. 'caption', 'colgroup' and 'col' are deliberately absent: the GFM
-    // plugin discards all three (GFM has no caption syntax). Caption text is lifted out of the
-    // table before sanitization (see pre/tableCaptions.ts) so it survives as its own block.
+    // 'caption' must be kept so the GFM plugin can place its content above the table; stripping the
+    // tag would strand its text inside <table>. 'colgroup' and 'col' are deliberately absent: they
+    // have no Markdown equivalent and the GFM plugin discards them.
     'table',
+    'caption',
     'thead',
     'tbody',
     'tfoot',

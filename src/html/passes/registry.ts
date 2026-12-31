@@ -16,7 +16,6 @@ import { pruneNonImageAnchorChildren } from '../pre/imageAnchorCleanup';
 import { promoteImageSizingStylesToAttributes } from '../pre/imageSizing';
 import { promoteLargestSrcsetCandidateToSrc } from '../pre/imageSrcset';
 import { normalizeTextCharacters } from '../pre/normalizeText';
-import { liftTableCaptions } from '../pre/tableCaptions';
 import { removeNonContentUi } from '../pre/uiCleanup';
 import { normalizeWordLists } from '../pre/wordLists';
 import { removeGoogleDocsWrappers } from '../pre/wrapperCleanup';
@@ -68,11 +67,6 @@ export const PROCESSING_PASSES: PassCollections = {
             name: 'Desktop Word list reconstruction',
             // Word's list levels and marker spans must be read before DOMPurify strips styles.
             execute: (body) => normalizeWordLists(body),
-        },
-        {
-            name: 'Table caption lift',
-            // Runs before sanitization, which strips <caption> and would strand its text inside <table>.
-            execute: (body) => liftTableCaptions(body),
         },
     ],
     postSanitize: [
@@ -126,8 +120,8 @@ export const PROCESSING_PASSES: PassCollections = {
         },
         {
             name: 'Post-sanitize text normalization',
-            // Run again because caption lifting, anchor flattening, and heading cleanup can expose
-            // text that the first pass skipped inside <pre> or <code> elements.
+            // Run again because anchor flattening and heading cleanup can expose text that the first
+            // pass skipped inside <pre> or <code> elements.
             execute: (body, options) => normalizeTextCharacters(body, options.normalizeQuotes),
         },
         {
