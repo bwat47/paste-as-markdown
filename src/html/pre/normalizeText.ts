@@ -14,8 +14,8 @@ import { walkTextNodes } from '../shared/dom';
 export function normalizeTextCharacters(body: HTMLElement, normalizeQuotes = true): void {
     const nbspPattern = /\u00A0/;
     const thinSpacePattern = /[\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u202F]/;
-    // \u200B-\u200D expressed as a range so ZWNJ/ZWJ are not read as a joined character sequence
-    const zeroWidthPattern = /[\u200B-\u200D\u2060\uFEFF]/;
+    // Preserve U+200C (ZWNJ) and U+200D (ZWJ), which are meaningful in emoji ZWJ sequences and scripts such as Persian/Indic.
+    const zeroWidthPattern = /[\u200B\u2060\uFEFF]/;
     const directionalControlPattern = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
     const zeroWidthMatcher = new RegExp(`${zeroWidthPattern.source}+`, 'g');
     const directionalControlMatcher = new RegExp(`${directionalControlPattern.source}+`, 'g');

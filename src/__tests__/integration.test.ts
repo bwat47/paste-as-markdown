@@ -160,7 +160,7 @@ describe('integration: convertHtmlToMarkdown', () => {
 </ul>
         `;
         const { markdown: md } = await convertHtmlToMarkdown(html);
-        for (const zeroWidthCharacter of ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF']) {
+        for (const zeroWidthCharacter of ['\u200B', '\u2060', '\uFEFF']) {
             expect(md).not.toContain(zeroWidthCharacter);
         }
         expect(md).toMatch(/\*\*Affected platforms:\*\*/);

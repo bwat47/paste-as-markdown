@@ -49,9 +49,19 @@ describe('character normalization', () => {
             expected: 'Thin space hair narrow three four six figure punct',
         },
         {
-            name: 'removes zero-width characters',
-            input: '<p>Zero\u200Bwidth\u200C\u200Dtest\uFEFF\u2060word</p>',
-            expected: 'Zerowidthtestword',
+            name: 'removes zero-width space and BOM characters',
+            input: '<p>Zero\u200Bwidth\uFEFF\u2060word</p>',
+            expected: 'Zerowidthword',
+        },
+        {
+            name: 'preserves zero-width joiners in emoji sequences during normalization',
+            input: '<p>\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u00A0\u{1F469}\u200D\u{1F4BB}</p>',
+            expected: '\u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F469}\u200D\u{1F4BB}',
+        },
+        {
+            name: 'preserves zero-width non-joiners in Persian text during normalization',
+            input: '<p>\u200B\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645</p>',
+            expected: '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645',
         },
         {
             name: 'removes directional control characters',
