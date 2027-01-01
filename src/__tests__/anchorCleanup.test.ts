@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { normalizeAnchors } from '../html/post/anchors';
-import { processHtml } from '../html/processHtml';
+import { processHtml } from './helpers/pasteConversion';
 import { inertPasteOptions } from './helpers/pasteOptions';
 
 function normalizeAnchorHtml(html: string): HTMLAnchorElement {

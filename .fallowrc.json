@@ -7,7 +7,7 @@
         "src/dialog/webview/pasteOptionsDialog.css",
         "scripts/updateHighlightLanguages.js"
     ],
-    "supportEntry": ["src/**/*.test.ts", "src/__tests__/setup.ts", "src/__tests__/__mocks__/**"],
+    "supportEntry": ["src/**/*.test.ts", "src/__tests__/__mocks__/**"],
     "ignorePatterns": ["**/*.d.ts", "api/**"],
     "typeAware": {
         "enabled": true

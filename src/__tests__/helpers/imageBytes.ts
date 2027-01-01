@@ -44,3 +44,11 @@ export function jpeg(): Uint8Array {
 export function tiff(): Uint8Array {
     return Uint8Array.from([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0]);
 }
+
+// 1x1 transparent PNG
+export const PNG_DATA_URL =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
+
+export function toDataUrl(mime: string, bytes: Uint8Array): string {
+    return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+}

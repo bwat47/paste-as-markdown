@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { processHtml } from '../html/processHtml';
+import { processHtml } from './helpers/pasteConversion';
 import { inertPasteOptions } from './helpers/pasteOptions';
 
 describe('smart quote normalization around code', () => {

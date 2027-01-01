@@ -21,7 +21,6 @@ describe('fetchWithRetry', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-        vi.unstubAllGlobals();
     });
 
     test('returns an ok response without retrying', async () => {

@@ -11,7 +11,7 @@ import { walkTextNodes } from '../shared/dom';
  * Operates on decoded text node content, so entity-like strings in text
  * (e.g. a literal "&nbsp;") are user content and left untouched.
  */
-export function normalizeTextCharacters(body: HTMLElement, normalizeQuotes = true): void {
+export function normalizeTextCharacters(body: HTMLElement, normalizeQuotes: boolean): void {
     const nbspPattern = /\u00A0/;
     const thinSpacePattern = /[\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u202F]/;
     // Preserve U+200C (ZWNJ) and U+200D (ZWJ), which are meaningful in emoji ZWJ sequences and scripts such as Persian/Indic.

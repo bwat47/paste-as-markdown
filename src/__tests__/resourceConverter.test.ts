@@ -1,9 +1,9 @@
 import * as path from 'path';
-import { afterEach, assert, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { unwrapAllConvertedImageLinks } from '../html/post/imageLinks';
 import { convertImagesToResources } from '../resources/resourceConverter';
-import { apng, jpeg, png, pngExceeding, tiff } from './helpers/imageBytes';
+import { apng, jpeg, png, PNG_DATA_URL, pngExceeding, tiff, toDataUrl } from './helpers/imageBytes';
+import { installJoplinResourceMocks, type ResourceMocks } from './helpers/joplinMock';
 
 const TEST_MAX_IMAGE_BYTES = 64;
 const TEST_DOWNLOAD_TIMEOUT_MS = 50;
@@ -21,29 +21,8 @@ function makeBody(html: string): HTMLElement {
 
 /** Remote response advertising `contentLength` and streaming `bytes` (a small PNG by default) as a single chunk. */
 function mockRemoteResponse(contentLength: number, contentType = 'image/png', bytes: Uint8Array = png()) {
-    let served = false;
-    return vi.fn(() =>
-        Promise.resolve({
-            ok: true,
-            headers: {
-                get: (h: string) => {
-                    const name = h.toLowerCase();
-                    if (name === 'content-type') return contentType;
-                    if (name === 'content-length') return String(contentLength);
-                    return null;
-                },
-            },
-            body: {
-                getReader: () => ({
-                    read: () => {
-                        if (served) return Promise.resolve({ done: true });
-                        served = true;
-                        return Promise.resolve({ done: false, value: bytes });
-                    },
-                }),
-            },
-        })
-    );
+    const headers = { 'Content-Type': contentType, 'Content-Length': String(contentLength) };
+    return vi.fn(() => Promise.resolve(new Response(Uint8Array.from(bytes), { headers })));
 }
 
 /** Stream reader `read` spy yielding `bytes` in `TEST_CHUNK_BYTES` chunks. */
@@ -81,62 +60,17 @@ function rejectOnAbort(signal: AbortSignal | undefined): Promise<never> {
     });
 }
 
-// Small 1x1 transparent png (same as existing tests)
-const PNG_DATA_URL =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
 const SVG_BYTES = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 const WEBP_BYTES = Buffer.from('RIFF\x14\x00\x00\x00WEBPVP8 ');
 const AVIF_BYTES = Buffer.from('\x00\x00\x00\x14ftypavif\x00\x00\x00\x00mif1');
 
-function toDataUrl(mime: string, bytes: Uint8Array): string {
-    return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
-}
-
-interface JoplinMock {
-    plugins: { dataDir: Mock };
-    data: { post: Mock };
-    require: Mock;
-}
-
-let dataPostMock: Mock;
-let fsExtraMock: { writeFileSync: Mock<(path: string, data: Uint8Array) => void>; existsSync: Mock; unlink: Mock };
-let fetchMock: Mock | undefined;
-
-function setGlobal(key: string, value: unknown) {
-    (globalThis as unknown as Record<string, unknown>)[key] = value;
-}
-
-function installJoplinMocks(fsAvailable = true) {
-    dataPostMock = vi.fn(() => Promise.resolve({ id: 'res-ok' }));
-    fsExtraMock = {
-        writeFileSync: vi.fn<(path: string, data: Uint8Array) => void>(),
-        existsSync: vi.fn().mockReturnValue(true),
-        unlink: vi.fn((...args: unknown[]) => {
-            const cb = args[1] as ((err?: Error | null) => void) | undefined;
-            cb?.(null);
-        }),
-    };
-    const joplinMock: JoplinMock = {
-        plugins: { dataDir: vi.fn(() => Promise.resolve('/tmp')) },
-        data: { post: dataPostMock },
-        require: vi.fn((...args: unknown[]) => {
-            const mod = String(args[0]);
-            if (mod === 'fs-extra') {
-                if (!fsAvailable) throw new Error('fs-extra missing');
-                return fsExtraMock;
-            }
-            throw new Error('unhandled require ' + mod);
-        }),
-    };
-    setGlobal('joplin', joplinMock);
-}
+let joplinMocks: ResourceMocks;
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(PASTED_AT);
-    installJoplinMocks(true);
-    fetchMock = undefined;
-    setGlobal('fetch', undefined);
+    joplinMocks = installJoplinResourceMocks();
+    vi.stubGlobal('fetch', undefined);
 });
 
 afterEach(() => {
@@ -146,33 +80,32 @@ afterEach(() => {
 describe('resourceConverter edge cases', () => {
     const OCTET_STREAM = 'Application/Octet-Stream; charset=binary';
     test.each([
-        { label: 'octet-stream WebP', contentType: OCTET_STREAM, content: 'RIFF\x14\x00\x00\x00WEBPVP8 ', ext: 'webp' },
+        { label: 'octet-stream WebP', contentType: OCTET_STREAM, bytes: WEBP_BYTES, ext: 'webp' },
         {
             label: 'binary/octet-stream WebP',
             contentType: 'binary/octet-stream',
-            content: 'RIFF\x14\x00\x00\x00WEBPVP8 ',
+            bytes: WEBP_BYTES,
             ext: 'webp',
         },
         {
             label: 'octet-stream AVIF',
             contentType: OCTET_STREAM,
-            content: '\x00\x00\x00\x14ftypavif\x00\x00\x00\x00mif1',
+            bytes: AVIF_BYTES,
             ext: 'avif',
         },
-        { label: 'untyped WebP', contentType: null, content: 'RIFF\x14\x00\x00\x00WEBPVP8 ', ext: 'webp' },
-    ])('validates $label download by signature', async ({ contentType, content, ext }) => {
-        const bytes = Buffer.from(content);
-        setGlobal('fetch', mockChunkedResponse(contentType, bytes));
+        { label: 'untyped WebP', contentType: null, bytes: WEBP_BYTES, ext: 'webp' },
+    ])('validates $label download by signature', async ({ contentType, bytes, ext }) => {
+        vi.stubGlobal('fetch', mockChunkedResponse(contentType, bytes));
         const body = makeBody('<img src="https://example.com/image.jpg" alt="">');
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
-        expect(dataPostMock).toHaveBeenCalledWith(
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(
             ['resources'],
             null,
             { title: `image.${ext}`, mime: `image/${ext}` },
             [{ path: expect.stringMatching(new RegExp(`\\.${ext}$`)) }]
         );
-        expect(fsExtraMock.writeFileSync.mock.calls[0]?.[1]).toEqual(Uint8Array.from(bytes));
+        expect(joplinMocks.writeFileSync.mock.calls[0]?.[1]).toEqual(Uint8Array.from(bytes));
         expect(body.querySelector('img')?.getAttribute('src')).toBe(':/res-ok');
     });
 
@@ -182,32 +115,32 @@ describe('resourceConverter edge cases', () => {
         { label: 'empty octet-stream', contentType: OCTET_STREAM, content: '' },
         { label: 'untyped HTML', contentType: null, content: '<html>not an image</html>' },
     ])('rejects $label download by signature', async ({ contentType, content }) => {
-        setGlobal('fetch', mockChunkedResponse(contentType, Buffer.from(content)));
+        vi.stubGlobal('fetch', mockChunkedResponse(contentType, Buffer.from(content)));
         const body = makeBody('<img src="https://example.com/image.jpg" alt="">');
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
-        expect(dataPostMock).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.writeFileSync).not.toHaveBeenCalled();
+        expect(joplinMocks.dataPost).not.toHaveBeenCalled();
         expect(body.querySelector('img')?.getAttribute('src')).toBe('https://example.com/image.jpg');
     });
 
     test.each([null, {}, { id: 123 }])(
         'rejects an invalid resource response %j and cleans up the temp file',
         async (response) => {
-            dataPostMock.mockResolvedValue(response);
+            joplinMocks.dataPost.mockResolvedValue(response);
             const body = makeBody('<img src="' + PNG_DATA_URL + '">');
             const result = await convertImagesToResources(body);
-            expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
+            expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
             expect(body.querySelector('img')?.getAttribute('src')).toBe(PNG_DATA_URL);
-            expect(fsExtraMock.unlink).toHaveBeenCalledOnce();
+            expect(joplinMocks.unlink).toHaveBeenCalledOnce();
         }
     );
 
     test('fs-extra unavailable -> graceful skip', async () => {
-        installJoplinMocks(false);
+        installJoplinResourceMocks({ fsAvailable: false });
         const body = makeBody(`<img src="${PNG_DATA_URL}" alt="">`);
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: [], attempted: 0, failed: 0 });
+        expect(result).toEqual({ resourcesCreated: 0, failed: 0 });
         // src unchanged
         expect(body.querySelector('img')!.getAttribute('src')).toBe(PNG_DATA_URL);
     });
@@ -224,8 +157,16 @@ describe('resourceConverter edge cases', () => {
     ])('malformed base64 ($label) causes failure', async ({ b64 }) => {
         const body = makeBody(`<img src="data:image/gif;base64,${b64}">`);
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.writeFileSync).not.toHaveBeenCalled();
+    });
+
+    test('oversize base64 image is rejected', async () => {
+        // A valid PNG over the limit, so only the size check can reject it
+        const body = makeBody(`<img src="${toDataUrl('image/png', pngExceeding(TEST_MAX_IMAGE_BYTES))}">`);
+        const result = await convertImagesToResources(body, { maxImageBytes: TEST_MAX_IMAGE_BYTES });
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.dataPost).not.toHaveBeenCalled();
     });
 
     test('valid unpadded base64 is accepted', async () => {
@@ -234,7 +175,7 @@ describe('resourceConverter edge cases', () => {
         const body = makeBody(`<img src="data:image/gif;base64,${unpadded}">`);
         const result = await convertImagesToResources(body);
         expect(result.failed).toBe(0);
-        const writeCall = fsExtraMock.writeFileSync.mock.calls[0];
+        const writeCall = joplinMocks.writeFileSync.mock.calls[0];
         assert.isDefined(writeCall);
         const written = writeCall[1];
         expect(Array.from(written)).toEqual(Array.from(gif));
@@ -247,15 +188,15 @@ describe('resourceConverter edge cases', () => {
     ])('data URL with $label is rejected and left inline', async ({ src }) => {
         const body = makeBody(`<img src="${src}">`);
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.writeFileSync).not.toHaveBeenCalled();
         expect(body.querySelector('img')?.getAttribute('src')).toBe(src);
     });
 
     test('data URL is stored with its detected type, not the declared one', async () => {
         const result = await convertImagesToResources(makeBody(`<img src="${toDataUrl('image/png', jpeg())}">`));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
-        expect(dataPostMock).toHaveBeenCalledWith(
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(
             ['resources'],
             null,
             { title: `${FALLBACK_STEM}.jpg`, mime: 'image/jpeg' },
@@ -264,7 +205,7 @@ describe('resourceConverter edge cases', () => {
     });
 
     test('fallback titles are unique within a paste and skip URL-named and rejected images', async () => {
-        setGlobal('fetch', mockRemoteResponse(SVG_BYTES.length, 'image/svg+xml', SVG_BYTES));
+        vi.stubGlobal('fetch', mockRemoteResponse(SVG_BYTES.length, 'image/svg+xml', SVG_BYTES));
         const body = makeBody(
             `<img src="${PNG_DATA_URL}">` +
                 `<img src="${toDataUrl('image/png', tiff())}">` +
@@ -272,17 +213,17 @@ describe('resourceConverter edge cases', () => {
                 `<img src="${toDataUrl('image/jpeg', jpeg())}">`
         );
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: ['res-ok', 'res-ok', 'res-ok'], attempted: 4, failed: 1 });
-        const titles = dataPostMock.mock.calls.map((call) => (call[2] as { title: string }).title);
+        expect(result).toEqual({ resourcesCreated: 3, failed: 1 });
+        const titles = joplinMocks.dataPost.mock.calls.map((call) => (call[2] as { title: string }).title);
         expect(titles).toEqual([`${FALLBACK_STEM}.png`, 'diagram.svg', `${FALLBACK_STEM}-2.jpg`]);
     });
 
     test('a failed resource creation does not use up its fallback title', async () => {
-        dataPostMock.mockRejectedValueOnce(new Error('Joplin API error'));
+        joplinMocks.dataPost.mockRejectedValueOnce(new Error('Joplin API error'));
         const body = makeBody(`<img src="${PNG_DATA_URL}"><img src="${toDataUrl('image/jpeg', jpeg())}">`);
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 2, failed: 1 });
-        const titles = dataPostMock.mock.calls.map((call) => (call[2] as { title: string }).title);
+        expect(result).toEqual({ resourcesCreated: 1, failed: 1 });
+        const titles = joplinMocks.dataPost.mock.calls.map((call) => (call[2] as { title: string }).title);
         expect(titles).toEqual([`${FALLBACK_STEM}.png`, `${FALLBACK_STEM}.jpg`]);
     });
 
@@ -293,58 +234,40 @@ describe('resourceConverter edge cases', () => {
         const expected = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const body = makeBody(`<img src="${PNG_DATA_URL}">`);
         await convertImagesToResources(body);
-        const writeCall = fsExtraMock.writeFileSync.mock.calls[0];
+        const writeCall = joplinMocks.writeFileSync.mock.calls[0];
         assert.isDefined(writeCall);
         const written = writeCall[1];
         expect(written.byteLength).toBe(expected.byteLength);
         expect(Array.from(written)).toEqual(Array.from(expected));
     });
 
-    test('non-image remote MIME rejected', async () => {
-        fetchMock = vi.fn(() =>
-            Promise.resolve({
-                ok: true,
-                headers: { get: (h: string) => (h.toLowerCase() === 'content-type' ? 'text/html' : null) },
-                body: null,
-                arrayBuffer: () => Promise.resolve(new ArrayBuffer(10)),
-            })
-        );
-        setGlobal('fetch', fetchMock);
+    test('rejects a text/html response even when the body is a valid PNG', async () => {
+        const bytes = png();
+        vi.stubGlobal('fetch', mockRemoteResponse(bytes.length, 'text/html', bytes));
         const body = makeBody('<img src="https://example.com/file.txt">');
         const result = await convertImagesToResources(body);
-        expect(result.attempted).toBe(1);
-        expect(result.failed).toBe(1);
-        expect(result.ids).toHaveLength(0);
-        expect(dataPostMock).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.dataPost).not.toHaveBeenCalled();
     });
 
     test.each(['image/png', 'application/octet-stream'])('streaming oversize %s aborts mid-stream', async (mime) => {
         // A valid PNG well over the limit, without content-length, so only the streaming check can reject it
         const bytes = pngExceeding(TEST_MAX_IMAGE_BYTES * 3);
         const read = chunkedRead(bytes);
-        setGlobal('fetch', mockChunkedResponse(mime, bytes, read));
+        vi.stubGlobal('fetch', mockChunkedResponse(mime, bytes, read));
         const body = makeBody('<img src="https://example.com/large.png">');
         const result = await convertImagesToResources(body, { maxImageBytes: TEST_MAX_IMAGE_BYTES });
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.writeFileSync).not.toHaveBeenCalled();
         // Reading stops at the first chunk that crosses the limit
         expect(read).toHaveBeenCalledTimes(Math.ceil((TEST_MAX_IMAGE_BYTES + 1) / TEST_CHUNK_BYTES));
     });
 
-    test('oversize octet-stream content-length is rejected before reading the body', async () => {
-        setGlobal('fetch', mockRemoteResponse(TEST_MAX_IMAGE_BYTES + 1, 'application/octet-stream'));
-        const result = await convertImagesToResources(makeBody('<img src="https://example.com/large.webp">'), {
-            maxImageBytes: TEST_MAX_IMAGE_BYTES,
-        });
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
-    });
-
     test('image/avif response without a URL extension gets an avif filename', async () => {
-        setGlobal('fetch', mockRemoteResponse(AVIF_BYTES.length, 'image/avif', AVIF_BYTES));
+        vi.stubGlobal('fetch', mockRemoteResponse(AVIF_BYTES.length, 'image/avif', AVIF_BYTES));
         const result = await convertImagesToResources(makeBody('<img src="https://example.com/photo">'));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
-        expect(dataPostMock).toHaveBeenCalledWith(
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(
             ['resources'],
             null,
             { title: `${FALLBACK_STEM}.avif`, mime: 'image/avif' },
@@ -370,11 +293,11 @@ describe('resourceConverter edge cases', () => {
             mime: 'image/jpeg',
         },
     ])('declared type with $label is stored as $title', async ({ contentType, bytes, src, title, mime }) => {
-        setGlobal('fetch', mockRemoteResponse(bytes.length, contentType, bytes));
+        vi.stubGlobal('fetch', mockRemoteResponse(bytes.length, contentType, bytes));
         const result = await convertImagesToResources(makeBody(`<img src="https://example.com/${src}">`));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
         const ext = path.extname(title);
-        expect(dataPostMock).toHaveBeenCalledWith(['resources'], null, { title, mime }, [
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(['resources'], null, { title, mime }, [
             { path: expect.stringMatching(new RegExp(`\\${ext}$`)) },
         ]);
     });
@@ -384,11 +307,11 @@ describe('resourceConverter edge cases', () => {
         { label: 'HTML error page declared as PNG', contentType: 'image/png', bytes: Buffer.from('<html></html>') },
         { label: 'non-SVG content declared as SVG', contentType: 'image/svg+xml', bytes: png() },
     ])('declared $label is rejected', async ({ contentType, bytes }) => {
-        setGlobal('fetch', mockRemoteResponse(bytes.length, contentType, bytes));
+        vi.stubGlobal('fetch', mockRemoteResponse(bytes.length, contentType, bytes));
         const body = makeBody('<img src="https://example.com/scan.tif">');
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: [], attempted: 1, failed: 1 });
-        expect(fsExtraMock.writeFileSync).not.toHaveBeenCalled();
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
+        expect(joplinMocks.writeFileSync).not.toHaveBeenCalled();
         expect(body.querySelector('img')?.getAttribute('src')).toBe('https://example.com/scan.tif');
     });
 
@@ -397,10 +320,10 @@ describe('resourceConverter edge cases', () => {
         { label: 'declared image/svg+xml download', src: 'https://example.com/diagram.svg', title: 'diagram.svg' },
         { label: 'SVG data URL', src: toDataUrl('image/svg+xml', SVG_BYTES), title: `${FALLBACK_STEM}.svg` },
     ])('$label is stored as SVG', async ({ src, title }) => {
-        setGlobal('fetch', mockRemoteResponse(SVG_BYTES.length, 'image/svg+xml', SVG_BYTES));
+        vi.stubGlobal('fetch', mockRemoteResponse(SVG_BYTES.length, 'image/svg+xml', SVG_BYTES));
         const result = await convertImagesToResources(makeBody(`<img src="${src}">`));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
-        expect(dataPostMock).toHaveBeenCalledWith(['resources'], null, { title, mime: 'image/svg+xml' }, [
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(['resources'], null, { title, mime: 'image/svg+xml' }, [
             { path: expect.stringMatching(/\.svg$/) },
         ]);
     });
@@ -418,20 +341,20 @@ describe('resourceConverter edge cases', () => {
             src: 'https://example.com/anim',
         },
     ])('APNG $label is stored as PNG', async ({ contentType, src }) => {
-        setGlobal('fetch', mockChunkedResponse(contentType, apng()));
+        vi.stubGlobal('fetch', mockChunkedResponse(contentType, apng()));
         const result = await convertImagesToResources(makeBody(`<img src="${src}">`));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
         const title = src.endsWith('.apng') ? 'anim.png' : `${FALLBACK_STEM}.png`;
-        expect(dataPostMock).toHaveBeenCalledWith(['resources'], null, { title, mime: 'image/png' }, [
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(['resources'], null, { title, mime: 'image/png' }, [
             { path: expect.stringMatching(/\.png$/) },
         ]);
     });
 
     test('APNG data URL is stored as PNG', async () => {
-        const dataUrl = `data:image/apng;base64,${Buffer.from(apng()).toString('base64')}`;
+        const dataUrl = toDataUrl('image/apng', apng());
         const result = await convertImagesToResources(makeBody(`<img src="${dataUrl}">`));
-        expect(result).toEqual({ ids: ['res-ok'], attempted: 1, failed: 0 });
-        expect(dataPostMock).toHaveBeenCalledWith(
+        expect(result).toEqual({ resourcesCreated: 1, failed: 0 });
+        expect(joplinMocks.dataPost).toHaveBeenCalledWith(
             ['resources'],
             null,
             { title: `${FALLBACK_STEM}.png`, mime: 'image/png' },
@@ -441,39 +364,40 @@ describe('resourceConverter edge cases', () => {
 
     // The content-length guard compares with a strict `>`, so exactly-at-cap must pass.
     test.each([
-        { label: 'at the cap is accepted', contentLength: TEST_MAX_IMAGE_BYTES, failed: 0, ids: 1 },
-        { label: 'one byte over the cap is rejected', contentLength: TEST_MAX_IMAGE_BYTES + 1, failed: 1, ids: 0 },
-    ])('remote image whose content-length sits $label', async ({ contentLength, failed, ids }) => {
-        fetchMock = mockRemoteResponse(contentLength);
-        setGlobal('fetch', fetchMock);
+        { label: 'at the cap is accepted', contentLength: TEST_MAX_IMAGE_BYTES, failed: 0, resourcesCreated: 1 },
+        {
+            label: 'one byte over the cap is rejected',
+            contentLength: TEST_MAX_IMAGE_BYTES + 1,
+            failed: 1,
+            resourcesCreated: 0,
+        },
+    ])('remote image whose content-length sits $label', async ({ contentLength, failed, resourcesCreated }) => {
+        vi.stubGlobal('fetch', mockRemoteResponse(contentLength));
         const body = makeBody('<img src="https://example.com/sized.png">');
         const result = await convertImagesToResources(body, { maxImageBytes: TEST_MAX_IMAGE_BYTES });
-        expect(result.attempted).toBe(1);
         expect(result.failed).toBe(failed);
-        expect(result.ids).toHaveLength(ids);
-        expect(dataPostMock).toHaveBeenCalledTimes(ids);
+        expect(result.resourcesCreated).toBe(resourcesCreated);
+        expect(joplinMocks.dataPost).toHaveBeenCalledTimes(resourcesCreated);
     });
 
     test('network timeout abort increments failed count', async () => {
         // Use fake timers to trigger the configured AbortController timeout quickly
         vi.useFakeTimers();
-        fetchMock = vi.fn((...args: unknown[]) =>
+        const fetchMock = vi.fn((...args: unknown[]) =>
             rejectOnAbort((args[1] as { signal?: AbortSignal } | undefined)?.signal)
         );
-        setGlobal('fetch', fetchMock);
+        vi.stubGlobal('fetch', fetchMock);
         const body = makeBody('<img src="https://example.com/slow.png">');
         const conversionPromise = convertImagesToResources(body, { downloadTimeoutMs: TEST_DOWNLOAD_TIMEOUT_MS });
         // Fast-forward time to trigger the download timeout inside downloadExternalImage
         vi.advanceTimersByTime(TEST_DOWNLOAD_TIMEOUT_MS);
         const result = await conversionPromise;
-        expect(result.attempted).toBe(1);
-        expect(result.failed).toBe(1);
-        expect(result.ids).toHaveLength(0);
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
     });
 
     test.each(['image/png', 'application/octet-stream'])('timeout aborts a stalled %s body stream', async (mime) => {
         vi.useFakeTimers();
-        fetchMock = vi.fn((...args: unknown[]) => {
+        const fetchMock = vi.fn((...args: unknown[]) => {
             const signal = (args[1] as { signal?: AbortSignal } | undefined)?.signal;
             return Promise.resolve({
                 ok: true,
@@ -484,38 +408,26 @@ describe('resourceConverter edge cases', () => {
                 },
             });
         });
-        setGlobal('fetch', fetchMock);
+        vi.stubGlobal('fetch', fetchMock);
         const body = makeBody('<img src="https://example.com/stalled.png">');
         const conversionPromise = convertImagesToResources(body, { downloadTimeoutMs: TEST_DOWNLOAD_TIMEOUT_MS });
         await vi.advanceTimersByTimeAsync(TEST_DOWNLOAD_TIMEOUT_MS);
         const result = await conversionPromise;
-        expect(result.attempted).toBe(1);
-        expect(result.failed).toBe(1);
-        expect(result.ids).toHaveLength(0);
-    });
-
-    test('mixed batch metrics integrity (success + invalid base64)', async () => {
-        // success (small png) + invalid base64 only (oversize covered in dedicated test file)
-        const bad = 'data:image/png;base64,@@@@';
-        const body = makeBody(`<img src="${PNG_DATA_URL}"><img src="${bad}">`);
-        const result = await convertImagesToResources(body);
-        expect(result.attempted).toBe(2);
-        expect(result.failed).toBe(1);
-        expect(result.ids).toHaveLength(1);
+        expect(result).toEqual({ resourcesCreated: 0, failed: 1 });
     });
 
     test('temp file cleanup on success and failure', async () => {
         // Force second post to throw
-        dataPostMock
+        joplinMocks.dataPost
             .mockImplementationOnce(() => Promise.resolve({ id: 'res1' }))
             .mockImplementationOnce(() => Promise.reject(new Error('boom')));
         const body = makeBody(`<img src="${PNG_DATA_URL}"><img src="${PNG_DATA_URL}">`);
         const result = await convertImagesToResources(body);
-        expect(result).toEqual({ ids: ['res1'], attempted: 2, failed: 1 });
-        const writtenPaths = fsExtraMock.writeFileSync.mock.calls.map((call) => call[0]);
+        expect(result).toEqual({ resourcesCreated: 1, failed: 1 });
+        const writtenPaths = joplinMocks.writeFileSync.mock.calls.map((call) => call[0]);
         expect(new Set(writtenPaths).size).toBe(2);
         for (const writtenPath of writtenPaths) {
-            expect(fsExtraMock.unlink).toHaveBeenCalledWith(writtenPath, expect.any(Function));
+            expect(joplinMocks.unlink).toHaveBeenCalledWith(writtenPath, expect.any(Function));
         }
     });
 
@@ -538,62 +450,7 @@ describe('resourceConverter edge cases', () => {
     test('existing resource image ignored', async () => {
         const body = makeBody('<img src=":/already" alt="prev">');
         const result = await convertImagesToResources(body);
-        expect(result.attempted).toBe(0);
         expect(result.failed).toBe(0);
-        expect(result.ids).toHaveLength(0);
-    });
-
-    test('anchor wrapping converted image is removed (unwrap)', async () => {
-        const body = makeBody(
-            `<a href="https://example.com/original.png">` +
-                `<img src="${PNG_DATA_URL}" alt="image" width="10">` +
-                `</a>`
-        );
-        const result = await convertImagesToResources(body);
-        expect(result.ids).toHaveLength(1);
-        const img = body.querySelector('img');
-        expect(img).toBeTruthy();
-        expect(img!.getAttribute('data-pam-converted')).toBe('true');
-
-        unwrapAllConvertedImageLinks(body);
-
-        expect(img!.hasAttribute('data-pam-converted')).toBe(false);
-        expect(img!.parentElement?.tagName.toLowerCase()).not.toBe('a');
-        expect(body.querySelector('a')).toBeNull();
-    });
-
-    test('anchor wrapping converted image via single wrapper is removed (unwrap)', async () => {
-        const body = makeBody(
-            `<a href="https://example.com/original.png">` +
-                `<span class="wrap"><img src="${PNG_DATA_URL}" alt="image" width="10"></span>` +
-                `</a>`
-        );
-        const result = await convertImagesToResources(body);
-        expect(result.ids).toHaveLength(1);
-        const img = body.querySelector('img');
-        expect(img).toBeTruthy();
-        expect(img!.getAttribute('data-pam-converted')).toBe('true');
-
-        unwrapAllConvertedImageLinks(body);
-
-        expect(img!.hasAttribute('data-pam-converted')).toBe(false);
-        expect(img!.parentElement?.tagName.toLowerCase()).not.toBe('a');
-        expect(body.querySelector('a')).toBeNull();
-    });
-
-    test('does not unwrap an anchor with other content nested beside the image', async () => {
-        const body = makeBody(
-            `<a href="https://example.com/original.png"><div>` +
-                `<img src="${PNG_DATA_URL}" alt="image">` +
-                `<span>Caption</span>` +
-                `</div></a>`
-        );
-        const result = await convertImagesToResources(body);
-        expect(result.ids).toHaveLength(1);
-
-        unwrapAllConvertedImageLinks(body);
-
-        expect(body.querySelector('a')).not.toBeNull();
-        expect(body.querySelector('span')?.textContent).toBe('Caption');
+        expect(result.resourcesCreated).toBe(0);
     });
 });

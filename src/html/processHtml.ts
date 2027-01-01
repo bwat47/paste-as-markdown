@@ -7,7 +7,6 @@
 import logger from '../logger';
 import { convertImagesToResources } from '../resources/resourceConverter';
 import type { PassContext, PasteOptions, ResourceConversionMeta } from '../types';
-import { DEFAULT_PASS_CONTEXT } from './passContext';
 import { PROCESSING_PASSES } from './passes/registry';
 import { PassExecutionError, runPasses } from './passes/runner';
 import { sanitizeHtml } from './sanitize';
@@ -20,19 +19,10 @@ export interface ProcessHtmlResult {
 
 const EMPTY_RESOURCES: ResourceConversionMeta = {
     resourcesCreated: 0,
-    resourceIds: [],
-    attempted: 0,
     failed: 0,
 };
 
-type HtmlProcessingFailureReason =
-    | 'dom-unavailable'
-    | 'sanitize-failed'
-    | 'pass-failed'
-    | 'image-conversion-failed'
-    | 'unexpected';
-
-const FAILURE_MESSAGES: Record<HtmlProcessingFailureReason, string> = {
+const FAILURE_MESSAGES = {
     'dom-unavailable': 'DOM APIs unavailable; cannot process HTML safely.',
     'sanitize-failed': 'HTML sanitization failed; unable to continue processing.',
     'pass-failed': 'HTML cleanup failed; unable to continue processing safely.',
@@ -40,16 +30,15 @@ const FAILURE_MESSAGES: Record<HtmlProcessingFailureReason, string> = {
     unexpected: 'HTML processing failed unexpectedly; unable to continue processing safely.',
 };
 
+type HtmlProcessingFailureReason = keyof typeof FAILURE_MESSAGES;
+
 /** Thrown when HTML processing cannot guarantee safe, correct output. */
 export class HtmlProcessingError extends Error {
-    readonly reason: HtmlProcessingFailureReason;
-
     constructor(reason: HtmlProcessingFailureReason, cause?: unknown) {
         // `cause` is the native ES2022 Error option. Do not redeclare it as a class field:
         // under `useDefineForClassFields` that would shadow the native property with undefined.
         super(FAILURE_MESSAGES[reason], { cause });
         this.name = 'HtmlProcessingError';
-        this.reason = reason;
     }
 }
 
@@ -69,19 +58,13 @@ async function handleImageConversion(body: HTMLElement, options: PasteOptions): 
         return EMPTY_RESOURCES;
     }
 
-    const result = await convertImagesToResources(body);
-    return {
-        resourcesCreated: result.ids.length,
-        resourceIds: result.ids,
-        attempted: result.attempted,
-        failed: result.failed,
-    };
+    return convertImagesToResources(body);
 }
 
 export async function processHtml(
     html: string,
     options: PasteOptions,
-    passContext: PassContext = DEFAULT_PASS_CONTEXT
+    passContext: PassContext
 ): Promise<ProcessHtmlResult> {
     // Prerequisites check
     if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {

@@ -97,13 +97,8 @@ describe('Force tight lists (DOM preprocessing)', () => {
 
         test('an ordered list with an explicit start is not absorbed', async () => {
             const html = '<ol><li>A</li></ol><ol start="5"><li>B</li></ol>';
-            const document = new DOMParser().parseFromString(html, 'text/html');
 
-            // The sanitizer preserves `start`; assert directly that the merge pass honors it.
-            const { mergeAdjacentLists } = await import('../html/post/lists');
-            mergeAdjacentLists(document.body);
-
-            expect(document.body.querySelectorAll('ol')).toHaveLength(2);
+            expect(await toMarkdown(html, true)).toBe('1. A\n\n5. B');
         });
     });
 

@@ -138,17 +138,9 @@ describe('integration: convertHtmlToMarkdown', () => {
         expect(markdown).toContain('"Tags" `<em>`\n\n| "Cell" | `<strong>` |');
     });
 
-    test('leading blank line trimming keeps internal paragraph spacing', async () => {
-        const html = '<p>First para</p><p>Second para</p>';
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-        // No leading newline
-        expect(md[0]).not.toBe('\n');
-        // Two paragraphs separated by exactly one blank line when normalized
-        let normalized = md;
-        while (normalized.endsWith('\n')) {
-            normalized = normalized.slice(0, -1);
-        }
-        expect(normalized).toBe('First para\n\nSecond para');
+    test('strips blank lines left by a leading <br>', async () => {
+        const { markdown } = await convertHtmlToMarkdown('<br>text');
+        expect(markdown).toBe('text');
     });
 
     test('normalizes zero-width spaces in list items to standard spaces', async () => {
@@ -168,15 +160,10 @@ describe('integration: convertHtmlToMarkdown', () => {
         expect(md).toMatch(/^- Server: Windows Server 2025$/m);
     });
 
-    test('normal link outside heading still converted when images excluded', async () => {
-        const html = '<p>Visit <a href="https://example.org/path?q=1">Example</a> now.</p><img src="x.png" alt="X">';
-        const { markdown: md } = await convertHtmlToMarkdown(html, { includeImages: false });
-        expect(md).toMatch(/\[Example\]\(https:\/\/example\.org\/path\?q=1\)/);
-        expect(md).not.toMatch(/x\.png/);
-    });
-    test('removes image-only anchor wrappers when images are excluded', async () => {
+    test('removes image-only anchors and keeps text links when images are excluded', async () => {
         const html = `
 <div>
+    <a href="https://example.org/path?q=1">Example</a>
     <a href="https://example.com/image.png">
         <img src="https://example.com/image.png" alt="Hero" />
     </a>
@@ -187,8 +174,7 @@ describe('integration: convertHtmlToMarkdown', () => {
             /\[!\[.*\]\(https:\/\/example\.com\/image\.png\)\]\(https:\/\/example\.com\/image\.png\)/
         );
         const { markdown: withoutImages } = await convertHtmlToMarkdown(html, { includeImages: false });
-        expect(withoutImages).not.toMatch(/\[\]\(https:\/\/example\.com\/image\.png\)/);
-        expect(withoutImages).not.toMatch(/!\[.*\]\(https:\/\/example\.com\/image\.png\)/);
+        expect(withoutImages).toBe('[Example](https://example.org/path?q=1)');
     });
 
     test('converts runs of <br><br> to paragraph breaks while single <br> become hard breaks', async () => {
@@ -273,13 +259,6 @@ describe('integration: convertHtmlToMarkdown', () => {
         expect(md).toMatch(/`<br>` tag/);
     });
 
-    test('does not treat <br> inside fenced code block as hard/paragraph break outside code', async () => {
-        const html = '<pre><code>Line 1<br>Line 2</code></pre>';
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-        // Turndown converts <br> to a real newline inside code fences; ensure we have a fenced block with two lines, no double blank line inside.
-        expect(md).toMatch(/```\nLine 1\nLine 2\n```/);
-    });
-
     test('preserves <br> in a top-level table cell and pads columns', async () => {
         const html =
             '<table><thead><tr><th>Col1</th><th>Col2</th></tr></thead><tbody><tr><td>A<br>B</td><td>C</td></tr></tbody></table>';
@@ -297,6 +276,12 @@ describe('integration: convertHtmlToMarkdown', () => {
         const md = markdown.trim();
         expect(md).not.toMatch(/^&nbsp;$/m);
         expect(md).toMatch(/Test paragraph 1,\n\nTest paragraph 2/);
+    });
+
+    test('preserves literal replacement patterns in fenced code without duplicating prose', async () => {
+        const html = '<p>Before</p><pre><code>$` $&amp;</code></pre><p>After</p>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('Before\n\n```\n$` $&\n```\n\nAfter');
     });
 
     test('newline collapsing skips inside fenced code blocks', async () => {
@@ -321,15 +306,12 @@ describe('integration: convertHtmlToMarkdown', () => {
         expect(markdown).toBe('````\n```\nfoo\n\n\n\nbar\n```\n````');
     });
 
-    test('GitHub highlighted html code block preserved (language fence optional)', async () => {
-        const html = `<!--StartFragment--><p>Browser:</p><div class="highlight highlight-text-html-basic"><pre><span>&lt;script src=\"https://unpkg.com/turndown/dist/turndown.js\"&gt;&lt;/script&gt;</span></pre></div><!--EndFragment-->`;
+    test('converts a GitHub highlighted html block to an html fence', async () => {
+        const html = `<!--StartFragment--><p>Browser:</p><div class="highlight highlight-text-html-basic"><pre><span>&lt;script src="https://unpkg.com/turndown/dist/turndown.js"&gt;&lt;/script&gt;</span></pre></div><!--EndFragment-->`;
         const { markdown } = await convertHtmlToMarkdown(html);
-        const md = markdown.trim();
-        // Expect a fenced code block with unescaped script tag content; html language tag may be absent after heuristic removal.
-        expect(md).toMatch(/Browser:/);
-        expect(md).toMatch(/```(?:html)?\n/);
-        expect(md).toContain('<script src="https://unpkg.com/turndown/dist/turndown.js"></script>');
-        expect(md).toMatch(/```$/);
+        expect(markdown).toBe(
+            'Browser:\n\n```html\n<script src="https://unpkg.com/turndown/dist/turndown.js"></script>\n```'
+        );
     });
 
     test('unwraps block-level elements from anchors to prevent newlines in link syntax', async () => {
@@ -473,57 +455,5 @@ describe('integration: convertHtmlToMarkdown', () => {
         // Image should be present in the output (div wrapper removed, image preserved)
         expect(md).toContain('![skald experiments](https://blog.yakkomajuri.com/images/voyage-claude.png)');
         expect(md).toContain('Voyage + Claude');
-    });
-
-    test('code blocks with special replacement patterns ($`, $&, etc.) do not cause content duplication', async () => {
-        // Regression test for bug where JavaScript's String.replace() special patterns in code blocks
-        // would cause content before the code block to be duplicated inside it.
-        // The pattern `$`` means "insert everything before the matched substring" in replacement strings.
-        const html = `
-            <h3>Build automation workflow</h3>
-            <p>The deployment script performs these steps:</p>
-            <ol>
-                <li>Validates the package configuration</li>
-                <li>Runs the test suite with <code>npm test</code></li>
-                <li>Builds the production bundle</li>
-                <li>Increments the version number</li>
-                <li>Publishes to the package registry</li>
-            </ol>
-            <pre><code>async function deployPackage(config) {
-  // Validate configuration
-  const isValid = await validateConfig(config);
-
-  // Deploy using Bun's shell
-  await Bun.$\`npm publish \${config.packagePath}\`.env({
-    NODE_ENV: 'production'
-  });
-}</code></pre>
-            <h2>Post-deployment tasks</h2>
-            <p>After deployment completes, update the changelog and notify the team.</p>
-        `;
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-
-        // The code block should appear exactly once
-        const codeBlockMatches = md.match(/```[\s\S]*?```/g);
-        expect(codeBlockMatches).toHaveLength(1);
-
-        // The heading and list should NOT appear inside the code block
-        const codeBlock = codeBlockMatches![0];
-        expect(codeBlock).not.toContain('Build automation workflow');
-        expect(codeBlock).not.toContain('Validates the package');
-        expect(codeBlock).not.toContain('Runs the test suite');
-
-        // The code block should contain the actual code with Bun.$`
-        expect(codeBlock).toContain('await Bun.$`npm publish');
-        expect(codeBlock).toContain("NODE_ENV: 'production'");
-
-        // The heading and list should appear in the correct positions outside the code block
-        expect(md).toMatch(/### Build automation workflow/);
-        expect(md).toMatch(/1\. Validates the package configuration/);
-        expect(md).toMatch(/## Post-deployment tasks/);
-
-        // The heading should appear exactly once (not duplicated)
-        const headingMatches = md.match(/### Build automation workflow/g);
-        expect(headingMatches).toHaveLength(1);
     });
 });

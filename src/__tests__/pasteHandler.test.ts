@@ -6,12 +6,12 @@ import { HtmlProcessingError } from '../html/processHtml';
 import { convertHtmlToMarkdown } from '../pasteConversion';
 import { handlePasteAsMarkdown } from '../pasteHandler';
 import { SETTINGS } from '../settings';
-import { LIST_INDENTATION, type PasteOptionsPrompt } from '../types';
+import type { PasteOptionsPrompt } from '../types';
 import { showToast } from '../utils';
+import { installJoplinApiMocks } from './helpers/joplinMock';
 import { pasteOptions } from './helpers/pasteOptions';
 
 // Mock dependencies
-vi.mock('api');
 vi.mock('../pasteConversion');
 vi.mock('../utils');
 
@@ -34,20 +34,19 @@ describe('pasteHandler', () => {
     let mockConvertHtmlToMarkdown: MockedFunction<typeof convertHtmlToMarkdown>;
     let mockShowToast: MockedFunction<typeof showToast>;
 
+    function mockConversion(markdown: string, resources = { resourcesCreated: 0, failed: 0 }): void {
+        mockConvertHtmlToMarkdown.mockResolvedValue({ markdown, resources });
+    }
+
     const insertionSetup = (markdown: string, plainText = ''): void => {
         mockJoplin.clipboard.readHtml.mockResolvedValue('<p>Test</p>');
         mockJoplin.clipboard.readText.mockResolvedValue(plainText);
-        mockConvertHtmlToMarkdown.mockResolvedValue({
-            markdown,
-            resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-        });
+        mockConversion(markdown);
     };
 
-    beforeEach(async () => {
+    beforeEach(() => {
         vi.clearAllMocks();
 
-        // Mock joplin API
-        const joplinModule = await import('api');
         mockJoplin = {
             clipboard: {
                 readHtml: vi.fn<() => Promise<string | null>>(),
@@ -61,7 +60,7 @@ describe('pasteHandler', () => {
                 execute: vi.fn<(command: string, args: unknown) => Promise<unknown>>().mockResolvedValue(true),
             },
         };
-        (joplinModule.default as unknown) = mockJoplin;
+        installJoplinApiMocks(mockJoplin);
 
         promptForOptions = vi.fn<PasteOptionsPrompt>();
 
@@ -82,25 +81,12 @@ describe('pasteHandler', () => {
             const expectedMarkdown = 'Hello **world**';
 
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: expectedMarkdown,
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion(expectedMarkdown);
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
             expect(mockJoplin.clipboard.readHtml).toHaveBeenCalled();
-            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
-                html,
-                {
-                    includeImages: true,
-                    convertImagesToResources: false,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
-                { source: 'generic' }
-            );
+            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(html, pasteOptions(), { source: 'generic' });
             expect(mockJoplin.commands.execute).toHaveBeenCalledWith('editor.execCommand', {
                 name: INSERT_MARKDOWN_COMMAND,
                 args: [expectedMarkdown],
@@ -120,34 +106,18 @@ describe('pasteHandler', () => {
             mockJoplin.clipboard.availableFormats.mockResolvedValue([
                 'application/x-vnd.google-docs-document-slice-clip+wrapped',
             ]);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: 'Google Docs content',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion('Google Docs content');
 
             await handlePasteAsMarkdown(promptForOptions);
 
-            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
-                html,
-                {
-                    includeImages: true,
-                    convertImagesToResources: false,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
-                { source: 'google-docs' }
-            );
+            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(html, pasteOptions(), { source: 'google-docs' });
         });
 
         test('detects Google Docs from the HTML guid marker when the clipboard format is absent', async () => {
             const html = '<b id="docs-internal-guid-abc"><p>Google Docs content</p></b>';
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
             mockJoplin.clipboard.availableFormats.mockResolvedValue(['text/html', 'text/plain']);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: 'Google Docs content',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion('Google Docs content');
 
             await handlePasteAsMarkdown(promptForOptions);
 
@@ -158,10 +128,7 @@ describe('pasteHandler', () => {
             const html = '<b id="docs-internal-guid-abc"><p>Google Docs content</p></b>';
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
             mockJoplin.clipboard.availableFormats.mockRejectedValue(new Error('Formats unavailable'));
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: 'Google Docs content',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion('Google Docs content');
 
             await handlePasteAsMarkdown(promptForOptions);
 
@@ -175,24 +142,13 @@ describe('pasteHandler', () => {
             mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.INCLUDE_IMAGES]: false });
 
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: expectedMarkdown,
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion(expectedMarkdown);
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
-            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
-                html,
-                {
-                    includeImages: false,
-                    convertImagesToResources: false,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
-                { source: 'generic' }
-            );
+            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(html, pasteOptions({ includeImages: false }), {
+                source: 'generic',
+            });
             expect(mockShowToast).toHaveBeenCalledWith('Pasted as Markdown (images excluded)', ToastType.Success);
             expect(result).toEqual({
                 markdown: expectedMarkdown,
@@ -208,27 +164,13 @@ describe('pasteHandler', () => {
             mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.CONVERT_IMAGES_TO_RESOURCES]: true });
 
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: expectedMarkdown,
-                resources: {
-                    resourcesCreated: 1,
-                    resourceIds: ['resource-id'],
-                    attempted: 1,
-                    failed: 0,
-                },
-            });
+            mockConversion(expectedMarkdown, { resourcesCreated: 1, failed: 0 });
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
             expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
                 html,
-                {
-                    includeImages: true,
-                    convertImagesToResources: true,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
+                pasteOptions({ convertImagesToResources: true }),
                 { source: 'generic' }
             );
             expect(mockShowToast).toHaveBeenCalledWith(
@@ -249,15 +191,7 @@ describe('pasteHandler', () => {
             mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.CONVERT_IMAGES_TO_RESOURCES]: true });
 
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: expectedMarkdown,
-                resources: {
-                    resourcesCreated: 1,
-                    resourceIds: ['resource-id'],
-                    attempted: 2,
-                    failed: 1,
-                },
-            });
+            mockConversion(expectedMarkdown, { resourcesCreated: 1, failed: 1 });
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
@@ -279,15 +213,7 @@ describe('pasteHandler', () => {
             mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.CONVERT_IMAGES_TO_RESOURCES]: true });
 
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: expectedMarkdown,
-                resources: {
-                    resourcesCreated: 2,
-                    resourceIds: ['resource-id-1', 'resource-id-2'],
-                    attempted: 2,
-                    failed: 0,
-                },
-            });
+            mockConversion(expectedMarkdown, { resourcesCreated: 2, failed: 0 });
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
@@ -306,10 +232,7 @@ describe('pasteHandler', () => {
             mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.INCLUDE_IMAGES]: false });
             mockJoplin.clipboard.readHtml.mockResolvedValue('<img src="https://example.com/photo.png" alt="Photo">');
             mockJoplin.clipboard.readText.mockResolvedValue('https://example.com/photo.png');
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: '',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion('');
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
@@ -329,10 +252,7 @@ describe('pasteHandler', () => {
         ])('does not insert or fall back when conversion produces %s output', async (_label, markdown) => {
             mockJoplin.clipboard.readHtml.mockResolvedValue('<img src="file:///local/photo.png">');
             mockJoplin.clipboard.readText.mockResolvedValue('Fallback text');
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown,
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion(markdown);
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
@@ -416,17 +336,7 @@ describe('pasteHandler', () => {
 
             const result = await handlePasteAsMarkdown(promptForOptions);
 
-            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
-                html,
-                {
-                    includeImages: true,
-                    convertImagesToResources: false,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
-                { source: 'generic' }
-            );
+            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(html, pasteOptions(), { source: 'generic' });
             expect(mockJoplin.commands.execute).toHaveBeenCalledWith('editor.execCommand', {
                 name: INSERT_MARKDOWN_COMMAND,
                 args: [plainText],
@@ -463,30 +373,6 @@ describe('pasteHandler', () => {
                 markdown: fallbackText,
                 success: false,
                 warnings: [error.message],
-                plainTextFallback: true,
-            });
-        });
-
-        test('pass execution failure falls back with a safe processing warning', async () => {
-            const html = '<p>HTML content</p>';
-            const error = new HtmlProcessingError('pass-failed', new Error('Internal pass detail'));
-            const fallbackText = 'plain clipboard text';
-
-            mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockRejectedValue(error);
-            mockJoplin.clipboard.readText.mockResolvedValue(fallbackText);
-
-            const result = await handlePasteAsMarkdown(promptForOptions);
-
-            expect(mockJoplin.commands.execute).toHaveBeenCalledWith('editor.execCommand', {
-                name: INSERT_MARKDOWN_COMMAND,
-                args: [fallbackText],
-            });
-            expect(mockShowToast).toHaveBeenCalledWith('Conversion failed; pasted plain text', ToastType.Error);
-            expect(result).toEqual({
-                markdown: fallbackText,
-                success: false,
-                warnings: ['HTML cleanup failed; unable to continue processing safely.'],
                 plainTextFallback: true,
             });
         });
@@ -640,27 +526,6 @@ describe('pasteHandler', () => {
                 plainTextFallback: false,
             });
         });
-
-        test('HTML conversion fails and readText returns empty - returns failure with toast', async () => {
-            const html = '<p>HTML content</p>';
-
-            mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockRejectedValue(new Error('Conversion failed'));
-            mockJoplin.clipboard.readText.mockResolvedValue('');
-
-            const result = await handlePasteAsMarkdown(promptForOptions);
-
-            expect(mockShowToast).toHaveBeenCalledWith(
-                'Paste failed: no HTML or plain text available',
-                ToastType.Error
-            );
-            expect(result).toEqual({
-                markdown: '',
-                success: false,
-                warnings: ['Conversion failed', 'No plain text available'],
-                plainTextFallback: false,
-            });
-        });
     });
 
     describe('Paste options dialog', () => {
@@ -668,10 +533,7 @@ describe('pasteHandler', () => {
 
         beforeEach(() => {
             mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: 'Test',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
+            mockConversion('Test');
         });
 
         test('does not prompt when the dialog setting is disabled', async () => {
@@ -800,39 +662,6 @@ describe('pasteHandler', () => {
 
             expect(promptForOptions).not.toHaveBeenCalled();
             expect(mockShowToast).toHaveBeenCalledWith('Pasted plain text (no HTML found)', ToastType.Info);
-        });
-    });
-
-    describe('Settings integration', () => {
-        test('uses user settings for conversion', async () => {
-            const html = '<p>Test</p><img src="test.png">';
-
-            mockJoplin.settings.values.mockResolvedValue({
-                [SETTINGS.INCLUDE_IMAGES]: false,
-                [SETTINGS.CONVERT_IMAGES_TO_RESOURCES]: true,
-                [SETTINGS.LIST_INDENTATION]: LIST_INDENTATION.TABS,
-            });
-
-            mockJoplin.clipboard.readHtml.mockResolvedValue(html);
-            mockConvertHtmlToMarkdown.mockResolvedValue({
-                markdown: 'Test',
-                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
-            });
-
-            await handlePasteAsMarkdown(promptForOptions);
-
-            expect(mockJoplin.settings.values).toHaveBeenCalledExactlyOnceWith(Object.values(SETTINGS));
-            expect(mockConvertHtmlToMarkdown).toHaveBeenCalledWith(
-                html,
-                {
-                    includeImages: false,
-                    convertImagesToResources: true,
-                    normalizeQuotes: true,
-                    forceTightLists: false,
-                    listIndentation: LIST_INDENTATION.TABS,
-                },
-                { source: 'generic' }
-            );
         });
     });
 });

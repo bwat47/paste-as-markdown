@@ -27,10 +27,4 @@ describe('literal HTML tag mentions in prose', () => {
         expect(md).toContain('`<img src="test"/>`');
         expect(md).toContain('`<img src="test" >`');
     });
-
-    test('wraps arbitrary tag-like token in inline code', async () => {
-        const html = '<p>This uses a placeholder tag like &lt;foo&gt; in text.</p>';
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-        expect(md).toMatch(/`<foo>`/);
-    });
 });

@@ -96,4 +96,12 @@ describe('normalizeCodeBlocks', () => {
         const code = pre?.querySelector('code');
         expect(code?.textContent).toContain('console.log("hello");');
     });
+
+    it('keeps a preceding toolbar-like element that contains code', () => {
+        const body = parseBody('<div class="toolbar">Run <code>npm test</code></div><pre><code>output</code></pre>');
+
+        normalizeCodeBlocks(body);
+
+        expect(body.querySelector('.toolbar')?.textContent).toBe('Run npm test');
+    });
 });

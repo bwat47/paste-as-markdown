@@ -66,7 +66,6 @@ describe('runPasses', () => {
         expect(thrown).toBeInstanceOf(PassExecutionError);
         expect(thrown).toMatchObject({
             name: 'PassExecutionError',
-            passName: 'Failing pass',
             cause,
             message: 'Failing pass failed: Boom',
         });
@@ -93,6 +92,6 @@ describe('runPasses', () => {
         }
 
         expect(thrown).toBeInstanceOf(PassExecutionError);
-        expect(thrown).toMatchObject({ passName: 'Conditional pass', cause });
+        expect(thrown).toMatchObject({ message: 'Conditional pass failed: Condition failed', cause });
     });
 });

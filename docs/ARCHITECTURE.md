@@ -44,7 +44,7 @@ This plugin turns clipboard HTML into clean Markdown for Joplin. It favors predi
 - `src/pasteHandler.ts` coordinates the end-to-end paste flow.
 - HTML pastes capture plain text for fallback before opening the options dialog. Fallback paths use that snapshot without re-reading the clipboard; an empty or unreadable snapshot disables fallback without blocking HTML conversion.
 - It reads clipboard content, loads resolved options from `src/settings.ts` (consulting the options prompt only for HTML pastes with the dialog enabled; a cancelled dialog ends the paste with a distinct `{ cancelled: true }` result rather than a failure), detects a clipboard source discriminant such as `google-docs`, builds the shared pass context, calls the conversion pipeline, inserts the result through the active Markdown editor's content-script command, and manages user-facing fallback behavior.
-- `src/pasteConversion.ts` exposes `convertHtmlToMarkdown`, composing HTML processing with DOM-to-Markdown conversion and returning Markdown alongside resource metadata. It requires complete paste options and an explicit pass context.
+- `src/pasteConversion.ts` exposes `convertHtmlToMarkdown`, composing HTML processing with DOM-to-Markdown conversion and returning Markdown alongside resource metadata. Both `convertHtmlToMarkdown` and `processHtml` require complete paste options and an explicit pass context.
 
 ### HTML Processing
 
@@ -57,7 +57,7 @@ This plugin turns clipboard HTML into clean Markdown for Joplin. It favors predi
 - `src/html/shared/imageSource.ts` defines which image sources Joplin can render (`:/` resources, `data:`, `http(s)://`). The first post-sanitize pass removes all other images (relative paths, `file:`, `blob:`, ...), and resource conversion uses the same classification.
 - `src/html/shared/codeText.ts` is the single reader for code block text (`<br>`, block rows, gutters, controls). Pre-sanitize neutralization flattens each `<code>` with it; post-sanitize normalization reuses it to merge multiple `<code>` elements, so content between them is sanitized first. A fragment ending in a block row keeps a `<div>` between the two passes to carry its pending line break.
 - `src/html/passContext.ts` holds the default pass context used when no clipboard source discriminant is detected.
-- Unexpected pass or pipeline-stage exceptions stop conversion and trigger plain-text fallback; expected per-image conversion failures remain recoverable and are reported through resource counts.
+- Unexpected pass or pipeline-stage exceptions stop conversion and trigger plain-text fallback; expected per-image conversion failures remain recoverable and are reported alongside the number of resources created.
 - The post-image phase is the exception: resources are already created and no pass runs after it, so a failure there is logged and the converted DOM is kept rather than discarding the paste and orphaning those resources.
 - Conditional DOM passes handle structural settings. When `forceTightLists` is enabled, they merge adjacent lists and unwrap single paragraphs or task divs. The GFM plugin recognizes direct and wrapped task checkboxes in either mode.
 

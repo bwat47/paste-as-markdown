@@ -2,23 +2,21 @@ import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 
 import { IS_EDITOR_CONTEXT_MENU_ORIGIN_COMMAND } from '../editor/editorCommands';
 import { isMarkdownEditorContextMenuOrigin } from '../editor/editorIntegration';
-
-vi.mock('api');
+import { installJoplinApiMocks } from './helpers/joplinMock';
 
 describe('editor integration', () => {
     let globalValues: Mock<(keys: string[]) => Promise<unknown[]>>;
     let execute: Mock<(command: string, args: unknown) => Promise<unknown>>;
 
-    beforeEach(async () => {
+    beforeEach(() => {
         vi.clearAllMocks();
         globalValues = vi.fn<(keys: string[]) => Promise<unknown[]>>();
         execute = vi.fn<(command: string, args: unknown) => Promise<unknown>>();
 
-        const joplinModule = await import('api');
-        (joplinModule.default as unknown) = {
+        installJoplinApiMocks({
             settings: { globalValues },
             commands: { execute },
-        };
+        });
     });
 
     test('rejects rich text mode without querying the Markdown editor', async () => {

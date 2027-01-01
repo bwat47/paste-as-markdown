@@ -2,9 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { convertHtmlToMarkdown } from './helpers/pasteConversion';
 
-/**
- * Focused tests for code block normalization & language inference introduced in refactor.
- */
+/** Code block normalization and language inference, tested through the full conversion pipeline. */
 describe('code block normalization & language inference', () => {
     test('drops a whitespace-only code block without consuming a preceding language label', async () => {
         const { markdown } = await convertHtmlToMarkdown('<div>Python</div><pre><code> &nbsp; </code></pre><p>End</p>');
@@ -33,25 +31,36 @@ describe('code block normalization & language inference', () => {
     // Additional language inference tests
     // --------------------------------------------------
 
-    // One row per entry of LANGUAGE_ALIASES in src/html/post/codeBlocks.ts; the lookup itself is a
-    // plain record, so these cover the table's data rather than any per-language logic. `cpp` is
-    // not an alias and rides through unchanged.
+    // Covers the word entries of LANGUAGE_ALIASES in src/html/post/codeBlocks.ts; `c++` and `c#` are in the
+    // punctuated cases below. `cpp` is not an alias and rides through unchanged.
     test.each([
-        ['cpp', 'cpp', 'int main() {}'],
-        ['cxx', 'cpp', 'int main() {}'],
-        ['js', 'javascript', 'console.log(1)'],
-        ['mjs', 'javascript', 'export default 1;'],
-        ['cjs', 'javascript', 'module.exports = 1;'],
-        ['yml', 'yaml', 'key: value'],
-        ['golang', 'go', 'package main'],
-        ['kt', 'kotlin', 'fun main() {}'],
-        ['docker', 'dockerfile', 'FROM alpine'],
-    ])('class language-%s produces a %s fence', async (className, fence, source) => {
-        const html = `<pre class="language-${className}"><code>${source}</code></pre>`;
-        const { markdown } = await convertHtmlToMarkdown(html);
-        const md = markdown.trim();
-        expect(md).toContain(`\`\`\`${fence}\n`);
-        expect(md).toContain(source);
+        ['cpp', 'cpp'],
+        ['cxx', 'cpp'],
+        ['js', 'javascript'],
+        ['mjs', 'javascript'],
+        ['cjs', 'javascript'],
+        ['ts', 'typescript'],
+        ['py', 'python'],
+        ['rb', 'ruby'],
+        ['cs', 'csharp'],
+        ['sh', 'bash'],
+        ['shell', 'bash'],
+        ['zsh', 'bash'],
+        ['htm', 'html'],
+        ['md', 'markdown'],
+        ['yml', 'yaml'],
+        ['tml', 'toml'],
+        ['rs', 'rust'],
+        ['golang', 'go'],
+        ['kt', 'kotlin'],
+        ['docker', 'dockerfile'],
+        ['plain', 'txt'],
+        ['plain_text', 'txt'],
+        ['plaintext', 'txt'],
+        ['text', 'txt'],
+    ])('class language-%s produces a %s fence', async (className, fence) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre class="language-${className}"><code>x</code></pre>`);
+        expect(markdown).toBe(`\`\`\`${fence}\nx\n\`\`\``);
     });
 
     // Language names ending in punctuation (`c++`, `c#`) must not be truncated at the first word
@@ -182,26 +191,11 @@ describe('code block normalization & language inference', () => {
         expect(md).not.toMatch(/```/);
     });
 
-    test('escaped tags preserved (no forced html heuristic)', async () => {
-        const html = '<pre><code>&lt;div&gt;Hello&lt;/div&gt;</code></pre>';
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-        // Accept with explicit html language (if future explicit class added) or without language.
-        expect(md.trim()).toMatch(/^```(?:html)?\n/);
-        expect(md).toContain('<div>Hello</div>');
-        expect(md.trim()).toMatch(/```$/);
-    });
-
-    test('sanitizes live <script> but preserves script tag text inside code (no html heuristic)', async () => {
+    test('removes a live <script> but preserves script tag text inside code', async () => {
         const html =
             '<div><script>alert(1)</script></div><pre><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>';
-        const { markdown: md } = await convertHtmlToMarkdown(html);
-        // Ensure any alert(1) appears only inside fenced code (capture fenced block then check counts)
-        const occurrences = (md.match(/alert\(1\)/g) || []).length;
-        expect(occurrences).toBeGreaterThanOrEqual(1);
-        // Should appear within a fenced code block (language may be absent now)
-        expect(md.trim()).toMatch(/^```(?:html)?\n/);
-        expect(md).toContain('<script>alert(1)</script>');
-        expect(md.trim()).toMatch(/```$/);
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\n<script>alert(1)</script>\n```');
     });
 
     test('preserves literal <script> tag when produced by highlighter token spans', async () => {

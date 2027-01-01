@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { normalizeWordLists } from '../html/pre/wordLists';
-import { processHtml } from '../html/processHtml';
-import { convertHtmlToMarkdown } from './helpers/pasteConversion';
+import { convertHtmlToMarkdown, processHtml } from './helpers/pasteConversion';
 import { pasteOptions } from './helpers/pasteOptions';
 
 function wordItem(content: string, level = 1, marker = '·', instance = 'lfo1', list = 'l0'): string {

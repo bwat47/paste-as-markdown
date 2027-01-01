@@ -60,19 +60,17 @@ export function isHtmlElement(node: Node): node is HTMLElement {
 }
 
 /**
- * Walk all text nodes in a subtree, optionally skipping code blocks.
+ * Walk all text nodes in a subtree, skipping those inside `<code>` or `<pre>`.
  * Useful for bulk text transformations that should preserve code literals.
  */
-export function walkTextNodes(root: HTMLElement, callback: (node: Text) => void, skipCode = true): void {
+export function walkTextNodes(root: HTMLElement, callback: (node: Text) => void): void {
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     let node: Node | null;
 
     while ((node = walker.nextNode())) {
         const textNode = node as Text;
-        if (skipCode) {
-            const parent = textNode.parentElement;
-            if (parent && isInCode(parent)) continue;
-        }
+        const parent = textNode.parentElement;
+        if (parent && isInCode(parent)) continue;
         callback(textNode);
     }
 }

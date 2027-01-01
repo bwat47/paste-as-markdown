@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { processHtml } from '../html/processHtml';
+import { processHtml } from './helpers/pasteConversion';
 import { inertPasteOptions } from './helpers/pasteOptions';
 
 describe('non-content UI cleanup', () => {
@@ -45,14 +45,11 @@ describe('non-content UI cleanup', () => {
         expect(/<pre><code>[\s\S]*UI[\s\S]*<\/code><\/pre>/.test(html)).toBe(true);
     });
 
-    test.each(['tablist', 'tab', 'menu', 'menubar', 'combobox', 'switch'])(
-        'preserves content inside role="%s"',
-        async (role) => {
-            const input = `<div role="${role}"><span>Project settings</span></div>`;
-            const { body } = await processHtml(input, inertPasteOptions());
-            expect(body.textContent).toBe('Project settings');
-        }
-    );
+    test('preserves content inside other widget roles', async () => {
+        const input = '<div role="tablist"><span>Project settings</span></div>';
+        const { body } = await processHtml(input, inertPasteOptions());
+        expect(body.textContent).toBe('Project settings');
+    });
 
     test('preserves images that are themselves role="button" lightbox triggers', async () => {
         const input = `

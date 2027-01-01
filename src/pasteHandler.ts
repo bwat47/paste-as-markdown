@@ -136,11 +136,12 @@ function buildSuccessMessage(options: PasteOptions, resources: ResourceConversio
     if (!options.convertImagesToResources) {
         return base;
     }
-    const { resourcesCreated: created, attempted, failed } = resources;
-    if (failed > 0 && attempted > 0) {
+    const { resourcesCreated: created, failed } = resources;
+    if (failed > 0) {
+        const attempted = created + failed;
         return `${base} (converted ${created} of ${attempted} image${pluralSuffix(attempted)})`;
     }
-    if (created > 0 && attempted > 0) {
+    if (created > 0) {
         return `${base} (${created} image resource${pluralSuffix(created)} created)`;
     }
     return base;

@@ -8,10 +8,7 @@
  *
  * Anything else (relative paths such as `_images/a.png`, `file:`, `blob:`, `cid:`) is unrenderable.
  */
-type ResourceImageSource = { kind: 'resource'; url: string };
-export type DataImageSource = { kind: 'data'; url: string };
-export type RemoteImageSource = { kind: 'remote'; url: string; protocol: 'http' | 'https' };
-export type ImageSource = ResourceImageSource | DataImageSource | RemoteImageSource;
+type ImageSource = { kind: 'resource' | 'data' | 'remote'; url: string };
 
 const RESOURCE_PREFIX = ':/';
 const DATA_PREFIX = 'data:';
@@ -26,7 +23,6 @@ export function parseImageSource(raw: string | null): ImageSource | null {
     if (trimmed.startsWith(RESOURCE_PREFIX)) return { kind: 'resource', url: trimmed };
     const lower = trimmed.toLowerCase();
     if (lower.startsWith(DATA_PREFIX)) return { kind: 'data', url: trimmed };
-    if (lower.startsWith(HTTPS_PREFIX)) return { kind: 'remote', url: trimmed, protocol: 'https' };
-    if (lower.startsWith(HTTP_PREFIX)) return { kind: 'remote', url: trimmed, protocol: 'http' };
+    if (lower.startsWith(HTTPS_PREFIX) || lower.startsWith(HTTP_PREFIX)) return { kind: 'remote', url: trimmed };
     return null;
 }

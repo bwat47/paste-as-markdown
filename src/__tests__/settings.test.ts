@@ -4,24 +4,22 @@ import { SettingItemType, type SettingItem } from 'api/types';
 import logger from '../logger';
 import { loadPasteSettings, registerPluginSettings, SETTINGS } from '../settings';
 import { LIST_INDENTATION } from '../types';
-
-vi.mock('api');
+import { installJoplinApiMocks } from './helpers/joplinMock';
 
 describe('settings', () => {
     let registerSection: Mock;
     let registerSettings: Mock<(settings: Record<string, SettingItem>) => Promise<void>>;
     let values: Mock<(keys: string[]) => Promise<Record<string, unknown>>>;
 
-    beforeEach(async () => {
+    beforeEach(() => {
         vi.clearAllMocks();
         registerSection = vi.fn<() => Promise<void>>().mockResolvedValue();
         registerSettings = vi.fn<(settings: Record<string, SettingItem>) => Promise<void>>().mockResolvedValue();
         values = vi.fn<(keys: string[]) => Promise<Record<string, unknown>>>();
 
-        const joplinModule = await import('api');
-        (joplinModule.default as unknown) = {
+        installJoplinApiMocks({
             settings: { registerSection, registerSettings, values },
-        };
+        });
     });
 
     test('registers the settings section and all paste options', async () => {

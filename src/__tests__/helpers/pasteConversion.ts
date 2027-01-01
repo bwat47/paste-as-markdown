@@ -1,5 +1,6 @@
-// fallow-ignore-file duplicate-export -- intentionally mirrors the production export name with test defaults.
+// fallow-ignore-file duplicate-export -- intentionally mirrors the production export names with test defaults.
 import { DEFAULT_PASS_CONTEXT } from '../../html/passContext';
+import { processHtml as processHtmlWithContext, type ProcessHtmlResult } from '../../html/processHtml';
 import { convertHtmlToMarkdown as convertHtmlToMarkdownWithOptions } from '../../pasteConversion';
 import type { HtmlToMarkdownResult, PassContext, PasteOptions } from '../../types';
 import { pasteOptions } from './pasteOptions';
@@ -16,4 +17,8 @@ export function convertHtmlToMarkdown(
     context: PassContext = DEFAULT_PASS_CONTEXT
 ): Promise<HtmlToMarkdownResult> {
     return convertHtmlToMarkdownWithOptions(html, pasteOptions(options), context);
+}
+
+export function processHtml(html: string, options: PasteOptions): Promise<ProcessHtmlResult> {
+    return processHtmlWithContext(html, options, DEFAULT_PASS_CONTEXT);
 }

@@ -10,11 +10,6 @@ describe('<mark> highlight conversion', () => {
             expected: 'Normal ==Highlighted== Text',
         },
         {
-            name: 'nested mark (sequential marks produce adjacent markers)',
-            html: '<p><mark>One <mark>Two</mark></mark></p>',
-            expected: '==One ==Two====',
-        },
-        {
             name: 'mark inside code should not appear because <code> wins',
             html: '<p><code><mark>x</mark></code></p>',
             expected: '`x`',

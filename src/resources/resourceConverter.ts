@@ -5,7 +5,7 @@
  *  - Identify eligible <img> elements (data: URLs or http/https sources not already Joplin resources)
  *  - Safely obtain binary data (base64 decode or streamed network download with size enforcement)
  *  - Create Joplin resources using a temporary file (sandbox requires a filepath for resource creation)
- *  - Provide metrics (attempted / failed counts) for user feedback
+ *  - Provide metrics (created / failed counts) for user feedback
  *
  * Note: Image attribute normalization is handled by the post-sanitize pass in src/html/post/images.ts
  *
@@ -19,19 +19,21 @@ import * as path from 'path';
 
 import type Joplin from '../../api/Joplin';
 import { getErrorMessage } from '../errors';
-import {
-    parseImageSource,
-    type DataImageSource,
-    type ImageSource,
-    type RemoteImageSource,
-} from '../html/shared/imageSource';
+import { parseImageSource } from '../html/shared/imageSource';
 import logger from '../logger';
-import type { ParsedImageData } from '../types';
+import type { ResourceConversionMeta } from '../types';
 import { fetchWithRetry } from './fetchWithRetry';
-import { resolveImageType } from './imageMime';
+import { resolveImageType, type ImageType } from './imageMime';
 import { formatFallbackStem } from './resourceTitles';
 
-export interface ResourceConversionLimits {
+interface ParsedImageData extends ImageType {
+    /** Exact image bytes may be a view into a larger pooled buffer. Never use `.buffer` directly. */
+    readonly bytes: Uint8Array;
+    /** Filename stem from the source URL, or null when it has none (a fallback stem is assigned on save). */
+    readonly stem: string | null;
+}
+
+interface ResourceConversionLimits {
     readonly maxImageBytes: number;
     readonly downloadTimeoutMs: number;
 }
@@ -64,18 +66,6 @@ const STRICT_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
  */
 const UNTYPED_CONTENT_TYPES = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
 
-function isConvertibleSource(source: ImageSource): source is DataImageSource | RemoteImageSource {
-    return source.kind !== 'resource';
-}
-
-function isDataSource(source: ImageSource): source is DataImageSource {
-    return source.kind === 'data';
-}
-
-function isRemoteSource(source: ImageSource): source is RemoteImageSource {
-    return source.kind === 'remote';
-}
-
 function logConversionFailure(url: string, err: unknown): void {
     logger.warn('Failed to convert image to resource', {
         src: truncateForLog(url),
@@ -93,49 +83,47 @@ function logConversionFailure(url: string, err: unknown): void {
  *
  * @param body - Root element whose descendant `<img>` nodes are inspected/modified.
  * @param limitOverrides - Resource limits to apply instead of {@link DEFAULT_RESOURCE_CONVERSION_LIMITS}.
- * @returns ids (resource IDs created), attempted (count of images we tried to convert), failed (conversion failures).
+ * @returns Counts of resources created and failed conversions.
  */
 export async function convertImagesToResources(
     body: HTMLElement,
     limitOverrides: Partial<ResourceConversionLimits> = {}
-): Promise<{ ids: string[]; attempted: number; failed: number }> {
+): Promise<ResourceConversionMeta> {
     const limits = { ...DEFAULT_RESOURCE_CONVERSION_LIMITS, ...limitOverrides };
     let fs: FileSystem;
     try {
         fs = joplin.require('fs-extra') as FileSystem;
     } catch (err) {
         logger.info('fs-extra unavailable; skipping resource conversion', getErrorMessage(err));
-        return { ids: [], attempted: 0, failed: 0 };
+        return { resourcesCreated: 0, failed: 0 };
     }
     const imgs = Array.from(body.querySelectorAll('img[src]'));
     const pastedAt = new Date();
     // Counts only resources actually created, so failed images leave no gaps in the fallback sequence
     let fallbackCount = 0;
-    const ids: string[] = [];
-    let attempted = 0;
+    let resourcesCreated = 0;
     let failed = 0;
     for (const img of imgs) {
         const source = parseImageSource(img.getAttribute('src'));
-        if (!source || !isConvertibleSource(source)) continue;
+        if (!source || source.kind === 'resource') continue;
         try {
-            attempted++;
-            let data: ParsedImageData | null = null;
-            if (isDataSource(source)) data = await parseBase64Image(source.url, limits.maxImageBytes);
-            else if (isRemoteSource(source)) data = await downloadExternalImage(source.url, limits);
-            if (!data) continue;
+            const data =
+                source.kind === 'data'
+                    ? await parseBase64Image(source.url, limits.maxImageBytes)
+                    : await downloadExternalImage(source.url, limits);
             const stem = data.stem ?? formatFallbackStem(pastedAt, fallbackCount + 1);
             const id = await createJoplinResource(fs, data, `${stem}.${data.extension}`);
             if (data.stem === null) fallbackCount++;
             img.setAttribute('src', `:/${id}`);
             // data-pam-converted is used by imageLinks post-processing step to unwrap converted images from links
             img.setAttribute('data-pam-converted', 'true');
-            ids.push(id);
+            resourcesCreated++;
         } catch (e) {
             failed++;
             logConversionFailure(source.url, e);
         }
     }
-    return { ids, attempted, failed };
+    return { resourcesCreated, failed };
 }
 
 /**
@@ -213,7 +201,7 @@ async function downloadExternalImage(url: string, limits: ResourceConversionLimi
 async function toParsedImage(bytes: Uint8Array, declaredMime: string, stem: string | null): Promise<ParsedImageData> {
     const type = await resolveImageType(bytes, declaredMime);
     if (!type) throw new Error('Unsupported image type');
-    return { bytes, mime: type.mime, extension: type.extension, stem, size: bytes.byteLength };
+    return { bytes, mime: type.mime, extension: type.extension, stem };
 }
 
 /**

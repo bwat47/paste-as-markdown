@@ -11,7 +11,6 @@ describe('image sizing: promote style to attributes (pre-sanitize)', () => {
         const html = '<p><img src="https://example.com/x.png" alt="Alt" style="width: 120px; height: 50px;"></p>';
         const { markdown } = await convertHtmlToMarkdown(html, IMAGE_OPTIONS);
         expect(markdown).toContain('<img src="https://example.com/x.png" alt="Alt" width="120" height="50">');
-        expect(markdown).not.toMatch(/!\[Alt\]\(x\.png\)/); // not markdown image
         expect(markdown).not.toMatch(/style=/); // style removed
     });
 
@@ -22,7 +21,6 @@ describe('image sizing: promote style to attributes (pre-sanitize)', () => {
         expect(markdown).toContain('<img src="https://example.com/x.png" alt="Alt" height="90">');
         expect(markdown).not.toMatch(/width="120"/); // width not copied from style
         expect(markdown).not.toMatch(/style=/); // style removed
-        expect(markdown).not.toMatch(/!\[Alt\]\(x\.png\)/);
     });
 
     test('existing width attribute prevents promotion from style; style removed', async () => {
@@ -39,7 +37,6 @@ describe('image sizing: promote style to attributes (pre-sanitize)', () => {
         const { markdown } = await convertHtmlToMarkdown(html, IMAGE_OPTIONS);
         expect(markdown).toContain('<img src="https://example.com/x.png" alt="Alt" width="200">');
         expect(markdown).not.toMatch(/height="/);
-        expect(markdown).not.toMatch(/!\[Alt\]\(x\.png\)/);
         expect(markdown).not.toMatch(/style=/);
     });
 
@@ -48,7 +45,6 @@ describe('image sizing: promote style to attributes (pre-sanitize)', () => {
         const { markdown } = await convertHtmlToMarkdown(html, IMAGE_OPTIONS);
         expect(markdown).toContain('<img src="https://example.com/x.png" alt="Alt" height="75">');
         expect(markdown).not.toMatch(/width="/);
-        expect(markdown).not.toMatch(/!\[Alt\]\(x\.png\)/);
         expect(markdown).not.toMatch(/style=/);
     });
 

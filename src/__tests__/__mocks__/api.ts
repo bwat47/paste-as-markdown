@@ -1,18 +1,2 @@
-// Mock Joplin API
-import { vi } from 'vitest';
-
-const joplin = {
-    views: {
-        dialogs: {
-            showToast: vi.fn<() => Promise<void>>().mockResolvedValue(),
-        },
-    },
-    commands: {
-        execute: vi.fn<() => Promise<void>>().mockResolvedValue(),
-    },
-    workspace: {
-        selectedNote: vi.fn<() => Promise<{ id: string }>>().mockResolvedValue({ id: 'test-note' }),
-    },
-};
-
-export default joplin;
+/** Stand-in for Joplin's runtime-only `api` module. Each test assigns the members it needs. */
+export default {};

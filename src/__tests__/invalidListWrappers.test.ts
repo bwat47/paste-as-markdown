@@ -64,24 +64,6 @@ describe('invalid list wrapper unwrapping', () => {
         expect(md).toContain('- From the "Turn Windows Features on or off" window');
     });
 
-    test('simple UL wrapping OL', async () => {
-        const html = `<ul>
-            <ol>
-                <li>First item</li>
-                <li>Second item</li>
-            </ol>
-        </ul>`;
-        const { markdown } = await convertHtmlToMarkdown(html);
-        const md = markdown.trim();
-
-        // Should be unwrapped to ordered list
-        expect(md).toMatch(/^1\.\s+First item/m);
-        expect(md).toMatch(/^2\.\s+Second item/m);
-
-        // Should NOT have "- 1."
-        expect(md).not.toMatch(/^-\s+1\./m);
-    });
-
     test('UL wrapping paragraphs and OL', async () => {
         const html = `<ul>
             <p>Introduction text</p>

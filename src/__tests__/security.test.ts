@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { processHtml } from '../html/processHtml';
+import { processHtml } from './helpers/pasteConversion';
 import { pasteOptions } from './helpers/pasteOptions';
 
 // Security-focused tests to guard against XSS via clipboard HTML
