@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 
 import { png, PNG_DATA_URL } from './helpers/imageBytes';
 import { installJoplinResourceMocks } from './helpers/joplinMock';
-import { processHtml } from './helpers/pasteConversion';
+import { convertHtmlToMarkdown, processHtml } from './helpers/pasteConversion';
 import { pasteOptions } from './helpers/pasteOptions';
 
 function buildHtml(images: string[]): string {
@@ -86,11 +86,25 @@ describe('image resource conversion', () => {
         expect(result.body.querySelector('img')?.getAttribute('src')).toBe(':/res-ok');
     });
 
-    test('keeps the external link when the anchor holds several images', async () => {
-        const img = `<img src="${PNG_DATA_URL}" alt="shot">`;
-        const result = await processHtml(`<a href="https://example.com/gallery">${img}${img}</a>`, options);
+    test.each(['/original.png', '//example.com/original.png', '#lightbox', 'mailto:someone@example.com'])(
+        'unwraps a converted image linked to %s',
+        async (href) => {
+            const result = await processHtml(`<a href="${href}"><img src="${PNG_DATA_URL}" alt="shot"></a>`, options);
 
-        expect(result.body.querySelectorAll('a img')).toHaveLength(2);
+            expect(result.body.querySelector('a')).toBeNull();
+            expect(result.body.querySelector('img')?.getAttribute('src')).toBe(':/res-ok');
+        }
+    );
+
+    test('puts every converted image from a shared link on its own line, in order', async () => {
+        const first = `<img src="${PNG_DATA_URL}" alt="first">`;
+        const second = `<img src="${PNG_DATA_URL}" alt="second">`;
+        const { markdown } = await convertHtmlToMarkdown(
+            `<a href="https://example.com/gallery">${first}${second}</a>`,
+            options
+        );
+
+        expect(markdown).toBe('![first](:/res-ok)\n\n![second](:/res-ok)');
     });
 
     const picture =
@@ -99,14 +113,83 @@ describe('image resource conversion', () => {
     test.each([
         ['directly after the picture', `${picture}Read more`],
         ['nested beside the image', `<div><img src="${PNG_DATA_URL}" alt="shot"><span>Read more</span></div>`],
-    ])('keeps the external link when a caption appears %s', async (_, content) => {
-        const result = await processHtml(`<a href="https://example.com/original.png">${content}</a>`, options);
+        ['in a figcaption', `<figure>${picture}<figcaption>Read more</figcaption></figure>`],
+        ['before the image', `Read more ${picture}`],
+    ])('moves the image to its own line before the link when its text appears %s', async (_, content) => {
+        const { markdown } = await convertHtmlToMarkdown(
+            `<a href="https://example.com/original.png">${content}</a>`,
+            options
+        );
 
-        expect(result.resources.resourcesCreated).toBe(1);
-        const anchor = result.body.querySelector('a');
-        expect(anchor).not.toBeNull();
-        expect(anchor?.textContent).toContain('Read more');
-        expect(anchor?.querySelector('img')?.getAttribute('src')).toBe(':/res-ok');
+        expect(markdown).toBe('![shot](:/res-ok)\n\n[Read more](https://example.com/original.png)');
+    });
+
+    const captionedLink = `<a href="https://example.com/"><img src="${PNG_DATA_URL}" alt="shot">Caption</a>`;
+    test.each([
+        [
+            'surrounding text',
+            `<p>Before ${captionedLink} after</p>`,
+            'Before\n\n![shot](:/res-ok)\n\n[Caption](https://example.com/) after',
+        ],
+        [
+            'inline formatting',
+            `<p><strong><em>${captionedLink}</em></strong></p>`,
+            '![shot](:/res-ok)\n\n***[Caption](https://example.com/)***',
+        ],
+        [
+            'a span around preceding text',
+            `<p><span>Before ${captionedLink}</span></p>`,
+            'Before\n\n![shot](:/res-ok)\n\n[Caption](https://example.com/)',
+        ],
+        [
+            'an underline around preceding text',
+            `<p><u>Before ${captionedLink}</u></p>`,
+            'Before\n\n![shot](:/res-ok)\n\n[Caption](https://example.com/)',
+        ],
+        [
+            // Turndown would trim the paragraph break if the image stayed inside the span.
+            'a span ending in whitespace',
+            `<p>Before <span>${captionedLink} </span>after</p>`,
+            'Before\n\n![shot](:/res-ok)\n\n[Caption](https://example.com/) after',
+        ],
+        [
+            'formatting inside a span',
+            `<p><span>Before <strong>${captionedLink}</strong></span></p>`,
+            'Before\n\n![shot](:/res-ok)\n\n**[Caption](https://example.com/)**',
+        ],
+        [
+            'a span inside formatting',
+            `<p><strong><span>${captionedLink}</span></strong></p>`,
+            '![shot](:/res-ok)\n\n**[Caption](https://example.com/)**',
+        ],
+        [
+            // Without a blank line, the link would become part of the HTML block the <img> starts.
+            'a sized image',
+            captionedLink.replace('<img', '<img width="10"'),
+            '<img src=":/res-ok" alt="shot" width="10">\n\n[Caption](https://example.com/)',
+        ],
+    ])('isolates an image moved out of a link with %s', async (_, html, expected) => {
+        const { markdown } = await convertHtmlToMarkdown(html, options);
+
+        expect(markdown).toBe(expected);
+    });
+
+    test('keeps an image that was the only link content inline', async () => {
+        const link = `<a href="https://example.com/"><img src="${PNG_DATA_URL}" alt="icon"></a>`;
+        const { markdown } = await convertHtmlToMarkdown(`<p>Before ${link} after</p>`, options);
+
+        expect(markdown).toBe('Before ![icon](:/res-ok) after');
+    });
+
+    test('keeps an image that failed to convert linked when its sibling is moved out', async () => {
+        const failing = '<img src="data:image/png;base64,AAAA" alt="bad">';
+        const { markdown, resources } = await convertHtmlToMarkdown(
+            `<a href="https://example.com/gallery"><img src="${PNG_DATA_URL}" alt="shot">${failing}</a>`,
+            options
+        );
+
+        expect(resources).toEqual({ resourcesCreated: 1, failed: 1 });
+        expect(markdown).toBe('![shot](:/res-ok)\n\n[![bad](data:image/png;base64,AAAA)](https://example.com/gallery)');
     });
 
     test('partial failure still converts earlier image and reports counts', async () => {

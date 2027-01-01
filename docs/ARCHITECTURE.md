@@ -59,6 +59,7 @@ This plugin turns clipboard HTML into clean Markdown for Joplin. It favors predi
 - `src/html/passContext.ts` holds the default pass context used when no clipboard source discriminant is detected.
 - Unexpected pass or pipeline-stage exceptions stop conversion and trigger plain-text fallback; expected per-image conversion failures remain recoverable and are reported alongside the number of resources created.
 - The post-image phase is the exception: resources are already created and no pass runs after it, so a failure there is logged and the converted DOM is kept rather than discarding the paste and orphaning those resources.
+- The post-image pass moves every converted image out of its link, whatever the `href`. Joplin's editor only renders images alone on their line, so an image that shared its link with other content becomes its own paragraph before the link; an image that was the only content replaces the link in place. Images that failed to convert stay linked.
 - Conditional DOM passes handle structural settings. When `forceTightLists` is enabled, they merge adjacent lists and unwrap single paragraphs or task divs. The GFM plugin recognizes direct and wrapped task checkboxes in either mode.
 
 ### Markdown Conversion
