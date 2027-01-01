@@ -118,7 +118,14 @@ async function pastePlainTextOnly(): Promise<ConversionSuccess | ConversionFailu
     return { markdown: text, success: true, plainTextFallback: true };
 }
 
+const EMPTY_CONVERSION_WARNING = 'Conversion produced no Markdown content';
+
 const pluralSuffix = (count: number): string => (count === 1 ? '' : 's');
+
+/** Builds the info toast text when HTML conversion yields no content to insert. */
+function buildEmptyOutputMessage(options: PasteOptions): string {
+    return options.includeImages ? 'Nothing to paste' : 'Nothing to paste (images excluded)';
+}
 
 /** Builds the success toast text, including image resource counts when relevant. */
 function buildSuccessMessage(options: PasteOptions, resources: ResourceConversionMeta): string {
@@ -198,6 +205,16 @@ export async function handlePasteAsMarkdown(promptForOptions: PasteOptionsPrompt
         // Add Google Docs indicator to success message for debugging
         if (source === 'google-docs') {
             logger.debug('Processed Google Docs content');
+        }
+
+        if (!markdown.trim()) {
+            await showToast(buildEmptyOutputMessage(options), ToastType.Info);
+            return {
+                markdown: '',
+                success: false,
+                plainTextFallback: false,
+                warnings: [EMPTY_CONVERSION_WARNING],
+            };
         }
 
         // Separate try-catch for editor insertion to distinguish from conversion errors

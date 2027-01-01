@@ -301,6 +301,50 @@ describe('pasteHandler', () => {
                 plainTextFallback: false,
             });
         });
+
+        test('does not insert or fall back when conversion produces empty output with images excluded', async () => {
+            mockJoplin.settings.values.mockResolvedValue({ [SETTINGS.INCLUDE_IMAGES]: false });
+            mockJoplin.clipboard.readHtml.mockResolvedValue('<img src="https://example.com/photo.png" alt="Photo">');
+            mockJoplin.clipboard.readText.mockResolvedValue('https://example.com/photo.png');
+            mockConvertHtmlToMarkdown.mockResolvedValue({
+                markdown: '',
+                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
+            });
+
+            const result = await handlePasteAsMarkdown(promptForOptions);
+
+            expect(mockJoplin.commands.execute).not.toHaveBeenCalled();
+            expect(mockShowToast).toHaveBeenCalledWith('Nothing to paste (images excluded)', ToastType.Info);
+            expect(result).toEqual({
+                markdown: '',
+                success: false,
+                plainTextFallback: false,
+                warnings: ['Conversion produced no Markdown content'],
+            });
+        });
+
+        test.each([
+            ['empty', ''],
+            ['whitespace-only', '   \n\t  '],
+        ])('does not insert or fall back when conversion produces %s output', async (_label, markdown) => {
+            mockJoplin.clipboard.readHtml.mockResolvedValue('<img src="file:///local/photo.png">');
+            mockJoplin.clipboard.readText.mockResolvedValue('Fallback text');
+            mockConvertHtmlToMarkdown.mockResolvedValue({
+                markdown,
+                resources: { resourcesCreated: 0, resourceIds: [], attempted: 0, failed: 0 },
+            });
+
+            const result = await handlePasteAsMarkdown(promptForOptions);
+
+            expect(mockJoplin.commands.execute).not.toHaveBeenCalled();
+            expect(mockShowToast).toHaveBeenCalledWith('Nothing to paste', ToastType.Info);
+            expect(result).toEqual({
+                markdown: '',
+                success: false,
+                plainTextFallback: false,
+                warnings: ['Conversion produced no Markdown content'],
+            });
+        });
     });
 
     describe('Plain text fallback scenarios', () => {
