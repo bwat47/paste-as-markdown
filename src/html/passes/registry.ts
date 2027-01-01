@@ -78,7 +78,7 @@ export const PROCESSING_PASSES: PassCollections = {
         },
         {
             name: 'Post-sanitize empty anchor removal',
-            execute: (body, options) => removeEmptyAnchors(body, options),
+            execute: (body) => removeEmptyAnchors(body),
         },
         {
             name: 'Post-sanitize anchor normalization',

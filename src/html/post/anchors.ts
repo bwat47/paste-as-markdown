@@ -1,7 +1,5 @@
-import type { PasteOptions } from '../../types';
-import { isElement, isTextNode, onlyContains, unwrapElement } from '../shared/dom';
+import { onlyContains, unwrapElement } from '../shared/dom';
 
-const DECORATIVE_SVG_TAGS = new Set(['path', 'g', 'defs', 'use', 'symbol', 'clipPath', 'mask', 'pattern']);
 /**
  * Tags that force a line break in Markdown output and therefore cannot survive inside a link.
  * Restricted to tags the sanitizer allows through (see SANITIZER_ALLOWED_TAGS_BASE): anything
@@ -54,7 +52,8 @@ const LINE_BREAK_BOUNDARY_SEPARATOR = ' ';
  */
 function analyzeAnchor(node: HTMLElement): {
     isPermalink: boolean;
-    wrapsHeading: boolean;
+    /** The heading that is the anchor's only content, if any. */
+    wrappedHeading: Element | null;
 } {
     const clsRaw = node.getAttribute('class') || '';
     const classes = clsRaw ? clsRaw.split(/\s+/).filter(Boolean) : [];
@@ -80,60 +79,16 @@ function analyzeAnchor(node: HTMLElement): {
         (text.length === 0 || isPermalinkText || isPermalinkTitle);
     const headingChild = node.firstElementChild;
     const wrapsHeading = !!headingChild && /^H[1-6]$/.test(headingChild.tagName) && onlyContains(node, headingChild);
-    return { isPermalink, wrapsHeading };
+    return { isPermalink, wrappedHeading: wrapsHeading ? headingChild : null };
 }
 
 /**
- * Check whether an <svg> exposes an accessible name (aria-label / aria-labelledby,
- * or a non-empty <title>/<desc>), which makes it meaningful content rather than decoration.
+ * Remove links without text or an image. Runs after sanitization, so no other visible content
+ * (such as an <svg> icon) can remain inside them.
  */
-function hasAccessibleSvgLabel(svg: Element): boolean {
-    const ariaLabel = svg.getAttribute('aria-label') || svg.getAttribute('aria-labelledby');
-    if (ariaLabel && ariaLabel.trim().length > 0) return true;
-
-    const accessibleNode = svg.querySelector('title, desc');
-    return !!accessibleNode && (accessibleNode.textContent || '').trim().length > 0;
-}
-
-/**
- * Check whether a single child node counts as meaningful anchor content.
- * Decorative SVG internals are ignored; everything else is inspected recursively.
- */
-function isMeaningfulNode(node: ChildNode, options: PasteOptions): boolean {
-    if (isTextNode(node)) return (node.textContent || '').trim().length > 0;
-    if (!isElement(node)) return false;
-
-    const tag = node.tagName.toLowerCase();
-
-    // Only an <img> counts as media; <picture>/<source> are wrappers, so recurse into them
-    if (tag === 'img' && options.includeImages) return true;
-    if (tag === 'svg' && hasAccessibleSvgLabel(node)) return true;
-    if (DECORATIVE_SVG_TAGS.has(tag)) return false;
-
-    return hasMeaningfulDescendant(node, options);
-}
-
-function hasMeaningfulDescendant(element: Element, options: PasteOptions): boolean {
-    return Array.from(element.childNodes).some((node) => isMeaningfulNode(node, options));
-}
-
-/**
- * Remove anchor elements that lack visible content after sanitization.
- */
-export function removeEmptyAnchors(body: HTMLElement, options: PasteOptions): void {
-    const anchors = body.querySelectorAll('a[href]');
-    anchors.forEach((anchor) => {
-        const textContent = anchor.textContent.trim();
-        if (textContent.length > 0) return;
-
-        if (!anchor.firstChild) {
-            anchor.remove();
-            return;
-        }
-
-        if (hasMeaningfulDescendant(anchor, options)) return;
-
-        anchor.remove();
+export function removeEmptyAnchors(body: HTMLElement): void {
+    body.querySelectorAll('a[href]').forEach((anchor) => {
+        if (!anchor.textContent.trim() && !anchor.querySelector('img')) anchor.remove();
     });
 }
 
@@ -203,33 +158,12 @@ export function normalizeAnchors(body: HTMLElement): void {
 }
 
 function normalizeAnchor(anchor: HTMLAnchorElement): void {
-    const { isPermalink, wrapsHeading } = analyzeAnchor(anchor);
+    const { isPermalink, wrappedHeading } = analyzeAnchor(anchor);
     if (isPermalink) {
         anchor.remove();
-    } else if (wrapsHeading) {
-        promoteHeadingFromAnchor(anchor);
+    } else if (wrappedHeading) {
+        anchor.replaceWith(wrappedHeading);
     } else if (anchor.getAttribute('href')) {
         flattenLineBreakingElementsInAnchor(anchor);
-    }
-}
-
-/**
- * Replace a heading-wrapping anchor with its heading, carrying the anchor's id over when the
- * heading has none. Falls back to unwrapping when the anchor has no element child.
- */
-function promoteHeadingFromAnchor(anchor: HTMLElement): void {
-    const heading = anchor.firstElementChild as HTMLElement | null;
-    if (!heading) {
-        unwrapElement(anchor);
-        return;
-    }
-    const anchorId = anchor.getAttribute('id');
-    if (anchorId && !heading.getAttribute('id')) {
-        heading.setAttribute('id', anchorId);
-    }
-    const parent = anchor.parentNode;
-    if (parent) {
-        parent.insertBefore(heading, anchor);
-        parent.removeChild(anchor);
     }
 }
