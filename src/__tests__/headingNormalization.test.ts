@@ -51,24 +51,13 @@ describe('normalizeHeadingLevels', () => {
         expect(body.innerHTML).not.toContain('<h6>');
     });
 
-    it('should preserve attributes when replacing tags', () => {
-        const body = parse(`
-            <h2 id="main" class="title">Main</h2>
-            <h5 id="sub" data-test="value">Sub</h5>
-        `);
+    it('should preserve children when replacing tags', () => {
+        const body = document.createElement('body');
+        body.innerHTML = '<h2>Main</h2><h5>Sub <em>title</em></h5>';
 
         normalizeHeadingLevels(body);
 
-        const h2 = body.querySelector('h2');
-        const h3 = body.querySelector('h3');
-
-        expect(h2).not.toBeNull();
-        expect(h2?.getAttribute('id')).toBe('main');
-        expect(h2?.getAttribute('class')).toBe('title');
-
-        expect(h3).not.toBeNull();
-        expect(h3?.getAttribute('id')).toBe('sub');
-        expect(h3?.getAttribute('data-test')).toBe('value');
+        expect(body.innerHTML).toBe('<h2>Main</h2><h3>Sub <em>title</em></h3>');
     });
 
     it('should handle mixed levels correctly (context-aware)', () => {

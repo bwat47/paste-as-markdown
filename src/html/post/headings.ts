@@ -1,22 +1,11 @@
 /**
  * Force headings to contain plain text only by stripping nested markup.
- * Any descendant element IDs get hoisted to the heading before removal so
- * downstream Markdown renderers still have an anchor to work with.
+ * IDs are not kept because the Markdown output has no place for them.
  */
 export function stripHeadingFormatting(body: HTMLElement): void {
     const headings = body.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6');
 
     headings.forEach((heading) => {
-        if (!heading.hasAttribute('id')) {
-            const descendantWithId = heading.querySelector<HTMLElement>('[id]');
-            if (descendantWithId) {
-                const descendantId = descendantWithId.getAttribute('id');
-                if (descendantId) {
-                    heading.setAttribute('id', descendantId);
-                }
-            }
-        }
-
         const rawText = heading.textContent || '';
         const normalized = rawText.replace(/\s+/g, ' ').trim();
 
@@ -58,16 +47,7 @@ export function normalizeHeadingLevels(body: HTMLElement): void {
             const newTag = `H${newLevel}`;
             const newHeading = h.ownerDocument.createElement(newTag);
 
-            // Copy attributes
-            Array.from(h.attributes).forEach((attr) => {
-                newHeading.setAttribute(attr.name, attr.value);
-            });
-
-            // Move children
-            while (h.firstChild) {
-                newHeading.appendChild(h.firstChild);
-            }
-
+            newHeading.append(...h.childNodes);
             h.replaceWith(newHeading);
         }
 
