@@ -1,4 +1,4 @@
-import { isElement, isHtmlElement, unwrapElement } from '../shared/dom';
+import { isElement, isHtmlElement, isTextNode, unwrapElement } from '../shared/dom';
 
 const LIST_TAGS = new Set(['UL', 'OL']);
 
@@ -9,19 +9,13 @@ const DIV_TAG = 'DIV';
 const DEFAULT_ORPHAN_LIST_TAG = 'ul';
 const ORDERED_LIST_START_ATTRIBUTE = 'start';
 
-function getPrecedingListItem(list: HTMLElement): HTMLElement | null {
-    const parent = list.parentElement;
-    if (!parent) return null;
-
-    const siblings = Array.from(parent.children);
-    const index = siblings.indexOf(list);
-    if (index === -1) return null;
-
-    for (let i = index - 1; i >= 0; i -= 1) {
-        const candidate = siblings[i] as HTMLElement;
-        if (candidate.tagName === LI_TAG) return candidate;
+/** Nearest preceding sibling <li>, skipping any other elements in between. */
+function getPrecedingListItem(list: HTMLElement): Element | null {
+    let sibling = list.previousElementSibling;
+    while (sibling && sibling.tagName !== LI_TAG) {
+        sibling = sibling.previousElementSibling;
     }
-    return null;
+    return sibling;
 }
 
 /**
@@ -38,10 +32,7 @@ export function fixOrphanNestedLists(body: HTMLElement): void {
         if (parent.tagName === LI_TAG) return;
         if (!LIST_TAGS.has(parent.tagName)) return;
 
-        const previousElement = list.previousElementSibling as HTMLElement | null;
-        const targetLi =
-            (previousElement && previousElement.tagName === LI_TAG && previousElement) || getPrecedingListItem(list);
-
+        const targetLi = getPrecedingListItem(list);
         if (targetLi) {
             targetLi.appendChild(list);
             return;
@@ -54,15 +45,15 @@ export function fixOrphanNestedLists(body: HTMLElement): void {
     });
 }
 
-function isIgnorableNode(node: ChildNode): boolean {
-    if (node.nodeType === Node.COMMENT_NODE) return true;
-    return node.nodeType === Node.TEXT_NODE && (node.textContent?.trim() ?? '') === '';
+/** Whitespace-only text between elements. Comments need no handling: the sanitizer removes them. */
+function isWhitespaceText(node: ChildNode): boolean {
+    return isTextNode(node) && !node.textContent.trim();
 }
 
 function isTaskDiv(element: HTMLElement): boolean {
     if (element.tagName !== DIV_TAG) return false;
 
-    const first = Array.from(element.childNodes).find((node) => !isIgnorableNode(node));
+    const first = Array.from(element.childNodes).find((node) => !isWhitespaceText(node));
     return !!first && isElement(first) && first.matches(CHECKBOX_SELECTOR);
 }
 
@@ -74,7 +65,7 @@ function isTaskDiv(element: HTMLElement): boolean {
 export function unwrapTightListItemBlocks(body: HTMLElement): void {
     const listItems = body.querySelectorAll<HTMLElement>('li');
     listItems.forEach((listItem) => {
-        const [block, ...rest] = Array.from(listItem.childNodes).filter((node) => !isIgnorableNode(node));
+        const [block, ...rest] = Array.from(listItem.childNodes).filter((node) => !isWhitespaceText(node));
         if (!block || !isHtmlElement(block)) return;
         if (block.tagName !== P_TAG && !isTaskDiv(block)) return;
         if (!rest.every((node) => LIST_TAGS.has(node.nodeName))) return;
@@ -86,12 +77,12 @@ export function unwrapTightListItemBlocks(body: HTMLElement): void {
 /**
  * Returns the immediately following sibling of `list` when it is a list of the same
  * type that can absorb `list`'s items, or null when the lists must stay separate.
- * Whitespace and comments between the two are ignored, but any other content means
+ * Whitespace between the two is ignored, but any other content means
  * the lists are not adjacent.
  */
 function getMergeableSiblingList(list: HTMLElement): HTMLElement | null {
     let candidate: ChildNode | null = list.nextSibling;
-    while (candidate && isIgnorableNode(candidate)) {
+    while (candidate && isWhitespaceText(candidate)) {
         candidate = candidate.nextSibling;
     }
 
@@ -174,12 +165,6 @@ export function unwrapInvalidListWrappers(body: HTMLElement): void {
     orphanedListItems.forEach(wrapOrphanedListItem);
 }
 
-/** Whitespace-only text and comments, which may sit between consecutive orphaned items. */
-function isSkippableNode(node: ChildNode): boolean {
-    if (node.nodeType === Node.COMMENT_NODE) return true;
-    return node.nodeType === Node.TEXT_NODE && (node.textContent?.trim() ?? '') === '';
-}
-
 function isSiblingListItem(node: ChildNode, parent: HTMLElement): node is HTMLElement {
     if (node.nodeType !== Node.ELEMENT_NODE) return false;
     const element = node as HTMLElement;
@@ -203,7 +188,7 @@ function wrapOrphanedListItem(li: HTMLElement): void {
     let current: ChildNode | null = li;
     while (current) {
         const next: ChildNode | null = current.nextSibling;
-        if (!isSkippableNode(current)) {
+        if (!isWhitespaceText(current)) {
             if (!isSiblingListItem(current, parent)) break;
             wrapper.appendChild(current);
         }
