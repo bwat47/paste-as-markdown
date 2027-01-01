@@ -1,4 +1,4 @@
-import { isElement, isTextNode } from '../shared/dom';
+import { findTopLevelCodeElements, isElement, isTextNode } from '../shared/dom';
 
 /**
  * Flatten a code block subtree to plain text, mapping <br> to a newline.
@@ -22,16 +22,19 @@ function collectTextWithLineBreaks(node: Node): string {
  * <script> or <style> are preserved as text instead of being removed by DOMPurify.
  */
 export function neutralizeCodeBlocksPreSanitize(body: HTMLElement): void {
-    const pres = Array.from(body.querySelectorAll('pre')) as HTMLElement[];
+    const pres = Array.from(body.querySelectorAll<HTMLElement>('pre'));
     pres.forEach((pre) => {
         // some sources wrap tables in pre tags
         if (pre.querySelector('table')) {
             return;
         }
-        const code = pre.querySelector('code');
-        const target = code || pre;
-        const text = collectTextWithLineBreaks(target);
-        if (!text.trim()) return;
-        target.textContent = text;
+        const codes = findTopLevelCodeElements(pre);
+        const targets = codes.length > 0 ? codes : [pre];
+        targets.forEach((target) => {
+            const text = collectTextWithLineBreaks(target);
+            // A fragment containing only <br> may separate two inline code fragments.
+            if (!text) return;
+            target.textContent = text;
+        });
     });
 }

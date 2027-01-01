@@ -3,13 +3,13 @@
  * Responsibilities (post-sanitization):
  *  - Collapse known wrapper containers (e.g. .highlight, .snippet-clipboard-content, .sourceCode, figure.highlight)
  *    so the structure is a simple <pre><code>…</code></pre>
- *  - Ensure a <code> element exists inside each <pre> (some sources emit only <pre>)
+ *  - Ensure each <pre> has one <code> child, merging line or token fragments in document order
  *  - Remove non-code UI/tool elements (copy buttons, toolbars) that would interfere with Turndown
  *  - Remove now-empty code blocks (after neutralization & span stripping earlier) to avoid emitting empty fences
  *  - Infer language from common class patterns and apply a normalized class="language-xxx" (aliases mapped)
  */
 
-import { isElement, isHtmlElement, isTextNode, onlyContains } from '../shared/dom';
+import { findTopLevelCodeElements, isElement, isHtmlElement, isTextNode, onlyContains } from '../shared/dom';
 import { isHighlightLanguage } from './highlightLanguages';
 
 /** Attribute used to carry a collapsed wrapper's classes onto the <pre> for later language inference. */
@@ -28,6 +28,38 @@ const MAX_ANCESTOR_DEPTH = 3;
 
 /** Colon variants (ASCII and fullwidth) that may trail a language label, e.g. `js:` / `js：`. */
 const LABEL_COLON_CHARS = new Set([':', '：']);
+
+/** Block-level wrappers that visually separate line-oriented `<code>` elements inside a `<pre>`. */
+const CODE_BLOCK_WRAPPER_TAGS = new Set([
+    'address',
+    'article',
+    'aside',
+    'blockquote',
+    'dd',
+    'div',
+    'dl',
+    'dt',
+    'figcaption',
+    'figure',
+    'footer',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'header',
+    'hgroup',
+    'li',
+    'main',
+    'nav',
+    'ol',
+    'p',
+    'pre',
+    'section',
+    'tr',
+    'ul',
+]);
 
 /**
  * Class patterns that expose a language name in capture group 1, ordered by specificity.
@@ -99,6 +131,7 @@ export function normalizeCodeBlocks(body: HTMLElement): void {
     const pres = findAndUnwrapCodeBlocks(body);
     pres.forEach((pre) => {
         ensureCodeElement(pre);
+        mergeCodeElements(pre);
         removeUIElements(pre);
         removeAdjacentUIContainers(pre);
         const code = pre.querySelector('code')!;
@@ -215,6 +248,82 @@ function ensureCodeElement(pre: HTMLElement): void {
         code = pre.ownerDocument.createElement('code');
         while (pre.firstChild) code.appendChild(pre.firstChild);
         pre.appendChild(code);
+    }
+}
+
+/**
+ * Collapses multiple top-level `<code>` elements inside a `<pre>` (such as one `<code>` per line)
+ * into a single `<code>` child so Turndown's fenced-code rule sees the full block.
+ */
+function mergeCodeElements(pre: HTMLElement): void {
+    const codes = findTopLevelCodeElements(pre);
+    if (codes.length <= 1) return;
+
+    const primary = codes[0]!;
+    const mergedText = collectCodeBlockText(pre);
+    mergeElementClasses(primary, codes);
+    primary.textContent = mergedText;
+    pre.replaceChildren(primary);
+}
+
+/** Gutter labels and controls outside the code itself, e.g. <span class="line-number">1</span>. */
+const CODE_UI_SELECTOR =
+    '.line-number, .lineno, .line-numbers-rows, .code-toolbar, .toolbar, .codeblock-button-wrapper, .copy-button, .copy-code, .fullscreen';
+
+function isCodeUiElement(element: Element): boolean {
+    return element.localName !== 'code' && element.matches(CODE_UI_SELECTOR) && !element.querySelector('code');
+}
+
+function isAdjacentBlockRow(node: Node | null): boolean {
+    return !!node && isElement(node) && CODE_BLOCK_WRAPPER_TAGS.has(node.localName) && !isCodeUiElement(node);
+}
+
+/** Block rows supply their own line breaks. Preserve indentation before inline content. */
+function readCodeText(node: Text): string {
+    const { data, previousSibling, nextSibling } = node;
+    if (!data.trim() && isAdjacentBlockRow(nextSibling)) return '';
+    if (!isAdjacentBlockRow(previousSibling)) return data;
+    if (!nextSibling && !data.trim()) return '';
+    return data.startsWith('\n') ? data.slice(1) : data;
+}
+
+/**
+ * Collect the entire <pre> in document order so operators, indentation and breaks outside
+ * <code> survive. Each block ends a line, including empty rows and rows containing only <br>.
+ */
+function collectCodeBlockText(parent: Element): string {
+    let text = '';
+    for (const child of Array.from(parent.childNodes)) {
+        if (isTextNode(child)) {
+            text += readCodeText(child);
+            continue;
+        }
+        if (!isElement(child) || isCodeUiElement(child)) continue;
+        const content = child.localName === 'br' ? '\n' : collectCodeBlockText(child);
+        if (!CODE_BLOCK_WRAPPER_TAGS.has(child.localName)) {
+            text += content;
+            continue;
+        }
+
+        if (text && !text.endsWith('\n')) text += '\n';
+        text += content.endsWith('\n') ? content : content + '\n';
+    }
+    return text;
+}
+
+function mergeElementClasses(target: HTMLElement, elements: readonly HTMLElement[]): void {
+    const seen = new Set<string>();
+    const classes: string[] = [];
+    for (const element of elements) {
+        for (const token of element.className.split(CLASS_SEPARATOR)) {
+            if (token && !seen.has(token)) {
+                seen.add(token);
+                classes.push(token);
+            }
+        }
+    }
+    if (classes.length > 0) {
+        target.className = classes.join(' ');
     }
 }
 

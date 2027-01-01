@@ -18,6 +18,22 @@ export function isInCode(el: Element): boolean {
 }
 
 /**
+ * Find outermost `<code>` descendants of a `<pre>`, excluding any `<code>` nested inside another `<code>`.
+ */
+export function findTopLevelCodeElements(pre: HTMLElement): HTMLElement[] {
+    return Array.from(pre.querySelectorAll<HTMLElement>('code')).filter((code) => !hasAncestorCode(code, pre));
+}
+
+function hasAncestorCode(element: HTMLElement, boundary: HTMLElement): boolean {
+    let parent = element.parentElement;
+    while (parent && parent !== boundary) {
+        if (parent.tagName.toLowerCase() === 'code') return true;
+        parent = parent.parentElement;
+    }
+    return false;
+}
+
+/**
  * Type guard to check if a node is an Element.
  */
 export function isElement(node: Node): node is Element {

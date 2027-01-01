@@ -2,6 +2,21 @@ import { isElement, isInCode, isTextNode, unwrapElement } from '../shared/dom';
 
 const MEDIA_SELECTOR = 'img, picture, source, video, audio, canvas';
 
+/** Only strip controls beside code fragments. Preserve examples inside <code> or a plain <pre>. */
+function isBesideCode(element: Element): boolean {
+    return (
+        !element.closest('code') && !element.querySelector('code') && !!element.closest('pre')?.querySelector('code')
+    );
+}
+
+/** Match copy controls such as "Copy code", "Copy to clipboard" and class="copy-button". */
+function isCopyControl(button: Element): boolean {
+    const labels = [button.textContent, button.getAttribute('aria-label'), button.getAttribute('title')];
+    return (
+        labels.some((label) => /^copy\b/i.test(label?.trim() ?? '')) || /\b(?:copy|clipboard)\b/i.test(button.className)
+    );
+}
+
 /**
  * Check if an element contains meaningful content like images, videos, or accessible SVGs.
  */
@@ -37,7 +52,11 @@ export function removeNonContentUi(body: HTMLElement): void {
     // and unwrap elements with meaningful content (images, videos, etc.).
     // Merged query: both <button> and [role="button"] in one pass
     Array.from(body.querySelectorAll('button, [role="button"]')).forEach((btn) => {
-        if (isInCode(btn)) return;
+        if (isInCode(btn)) {
+            // DOMPurify unwraps buttons, leaving their labels indistinguishable from source text.
+            if (isBesideCode(btn) && isCopyControl(btn)) btn.remove();
+            return;
+        }
 
         // Media given role="button" (e.g. lightbox zoom triggers) is content, not UI; keep it as is.
         if (btn.matches(MEDIA_SELECTOR)) return;
@@ -62,7 +81,7 @@ export function removeNonContentUi(body: HTMLElement): void {
     const roles = ['toolbar', 'tablist', 'tab', 'menu', 'menubar', 'combobox', 'switch'];
     const roleSelector = roles.map((r) => `[role="${r}"]`).join(', ');
     Array.from(body.querySelectorAll(roleSelector)).forEach((el) => {
-        if (!isInCode(el)) (el as HTMLElement).remove();
+        if (!isInCode(el) || (el.getAttribute('role') === 'toolbar' && isBesideCode(el))) el.remove();
     });
 
     // 3) Remove <select>; keep <textarea> so its text content survives

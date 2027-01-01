@@ -216,4 +216,145 @@ describe('code block normalization & language inference', () => {
         const { markdown } = await convertHtmlToMarkdown(html);
         expect(markdown.trim()).toBe('```\nplain text\n```');
     });
+
+    // --------------------------------------------------
+    // Multi-<code> pre block normalization
+    // --------------------------------------------------
+
+    test('merges sibling <code> elements inside <pre> preserving newlines', async () => {
+        const html = [
+            '<p>Before</p>',
+            '<pre><code>const a = 1;</code>',
+            '<code>const b = 2;</code>',
+            '<code>console.log(a + b);</code></pre>',
+            '<p>After</p>',
+        ].join('\n');
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('Before\n\n```\nconst a = 1;\nconst b = 2;\nconsole.log(a + b);\n```\n\nAfter');
+    });
+
+    test('merges block-wrapped <code> lines inside <pre> with newlines', async () => {
+        const html = '<pre><div><code>const a = 1;</code></div><div><code>const b = 2;</code></div></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\nconst a = 1;\nconst b = 2;\n```');
+    });
+
+    test('ignores pretty-printed HTML indentation between block-wrapped <code> lines', async () => {
+        const html = `
+<pre>
+    <div><code>const a = 1;</code></div>
+    <div><code>const b = 2;</code></div>
+</pre>`;
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\nconst a = 1;\nconst b = 2;\n```');
+    });
+
+    test('preserves blank lines and avoids doubling existing trailing newlines in block-wrapped <code> lines', async () => {
+        const withBlankLines =
+            '<pre><div><code>line 1</code></div><div><code></code></div><div><code><br></code></div><div><code>line 4</code></div></pre>';
+        const { markdown: blankMd } = await convertHtmlToMarkdown(withBlankLines);
+        expect(blankMd).toBe('```\nline 1\n\n\nline 4\n```');
+
+        const withTrailingNewlines = '<pre><div><code>line 1\n</code></div><div><code>line 2\n</code></div></pre>';
+        const { markdown: trailingMd } = await convertHtmlToMarkdown(withTrailingNewlines);
+        expect(trailingMd).toBe('```\nline 1\nline 2\n```');
+    });
+
+    test('neutralizes literal HTML and <br> in all <code> elements before sanitization', async () => {
+        const html = [
+            '<pre><code>&lt;div&gt;line 1&lt;/div&gt;</code>',
+            '<code><script>alert(1)</script></code>',
+            '<code>line 3a<br>line 3b</code></pre>',
+        ].join('\n');
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\n<div>line 1</div>\nalert(1)\nline 3a\nline 3b\n```');
+
+        const escapedSecondLine =
+            '<pre><div><code>const a = 1;</code></div><div><code><span class="tok">&lt;script&gt;</span>alert(1)<span class="tok">&lt;/script&gt;</span></code></div></pre>';
+        const { markdown: escapedMd } = await convertHtmlToMarkdown(escapedSecondLine);
+        expect(escapedMd).toBe('```\nconst a = 1;\n<script>alert(1)</script>\n```');
+    });
+
+    test('preserves inline text and <br> separators between inline sibling <code> elements', async () => {
+        const inlineText = '<pre><code>a</code> + <code>b</code></pre>';
+        const { markdown: inlineMd } = await convertHtmlToMarkdown(inlineText);
+        expect(inlineMd).toBe('```\na + b\n```');
+
+        const brSeparated = '<pre><code>line 1</code><br><code>line 2</code></pre>';
+        const { markdown: brMd } = await convertHtmlToMarkdown(brSeparated);
+        expect(brMd).toBe('```\nline 1\nline 2\n```');
+    });
+
+    test.each([
+        ['surrounding text', 'result = <code>x</code> + <code>y</code>;', 'result = x + y;'],
+        ['inline operators', '<code>x</code><span> + </span><code>y</code>', 'x + y'],
+        ['break-only code', '<code>one</code><code><br></code><code>two</code>', 'one\ntwo'],
+        ['nested breaks', '<span><code>a</code><br></span><span><code>b</code></span>', 'a\nb'],
+        ['inline indentation', '<code>if ready:</code>\n<span>    </span><code>run()</code>', 'if ready:\n    run()'],
+        [
+            'block indentation',
+            '<div><code>if ready:</code></div><div>    <code>run()</code></div>',
+            'if ready:\n    run()',
+        ],
+        ['blank wrappers', '<div><code>a</code></div><div><br></div><div><code>b</code></div>', 'a\n\nb'],
+        ['mixed rows', '<code>a</code>\n    <div><code>b</code></div>\n    <code>c</code>', 'a\nb\n    c'],
+    ])('preserves %s when merging multiple <code> elements', async (_, content, expected) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre>${content}</pre>`);
+        expect(markdown).toBe(`\`\`\`\n${expected}\n\`\`\``);
+    });
+
+    test.each([
+        '<button>Copy</button>',
+        '<button class="copy-button">⧉</button>',
+        '<span role="button" aria-label="Copy to clipboard">⧉</span>',
+        '<div role="toolbar">TypeScript<button>Copy</button></div>',
+        '<div class="code-toolbar">TypeScript<button>Copy</button></div>',
+    ])('excludes %s between code fragments without losing the line break', async (control) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre><code>one</code>${control}\n<code>two</code></pre>`);
+        expect(markdown).toBe('```\none\ntwo\n```');
+    });
+
+    test.each([
+        '<pre><code>Label: <button>Copy</button></code>\n<code>Next</code></pre>',
+        '<pre>Label: <button>Copy</button>\nNext</pre>',
+    ])('keeps copy button text inside code examples in %s', async (html) => {
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\nLabel: Copy\nNext\n```');
+    });
+
+    test('excludes copy toolbars and line-number spans when merging multiple <code> elements', async () => {
+        const blockWrapped = `
+<pre>
+    <div class="code-toolbar"><span>TypeScript</span><button>Copy</button></div>
+    <div class="lines">
+        <div class="line"><span class="line-number">1</span><code class="language-ts">const a = 1;</code></div>
+        <div class="line"><span class="line-number">2</span><code>const b = 2;</code></div>
+    </div>
+</pre>`;
+        const { markdown: blockMd } = await convertHtmlToMarkdown(blockWrapped);
+        expect(blockMd).toBe('```typescript\nconst a = 1;\nconst b = 2;\n```');
+
+        const inlineLineNumbers =
+            '<pre><span class="line-number">1</span><code>const a = 1;</code>\n<span class="line-number">2</span><code>const b = 2;</code><button>Copy</button></pre>';
+        const { markdown: inlineMd } = await convertHtmlToMarkdown(inlineLineNumbers);
+        expect(inlineMd).toBe('```\nconst a = 1;\nconst b = 2;\n```');
+    });
+
+    test('preserves language class from any merged <code> element', async () => {
+        const html = '<pre><code>const a = 1;</code>\n<code class="language-js">const b = 2;</code></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```javascript\nconst a = 1;\nconst b = 2;\n```');
+    });
+
+    test('keeps code block when the first <code> element is empty', async () => {
+        const html = '<pre><code></code>\n<code>const b = 2;</code></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\nconst b = 2;\n```');
+    });
+
+    test('does not duplicate text for nested <code> elements inside <pre>', async () => {
+        const html = '<pre><code>outer <code>inner</code></code></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\nouter inner\n```');
+    });
 });
