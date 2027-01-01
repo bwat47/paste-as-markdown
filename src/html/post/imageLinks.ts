@@ -1,15 +1,6 @@
-import { isTextNode } from '../shared/dom';
-
-const ANCHOR_TAG = 'a';
-
-function isWhitespace(node: Node): boolean {
-    return isTextNode(node) && !node.textContent.trim();
-}
-
-/** Child nodes that count as anchor content: whitespace does not. */
-function relevantChildren(el: Element): Node[] {
-    return Array.from(el.childNodes).filter((n) => !isWhitespace(n));
-}
+const HTTP_URL = /^https?:\/\//i;
+/** Elements that are visible without text. Every other element left by the sanitizer is decorative when empty. */
+const TEXTLESS_CONTENT_SELECTOR = 'img, input';
 
 /**
  * Unwrap anchors that only wrap converted image resources so the resulting Markdown
@@ -23,36 +14,12 @@ export function unwrapAllConvertedImageLinks(body: HTMLElement): void {
     });
 }
 
+/** Replace the image's external link with the image, unless the link holds other visible content. */
 function unwrapConvertedImageLink(img: HTMLImageElement): void {
-    let anchor: HTMLElement | null = null;
-    let cur: HTMLElement | null = img.parentElement;
-    while (cur) {
-        if (cur.tagName.toLowerCase() === ANCHOR_TAG) {
-            anchor = cur;
-            break;
-        }
-        cur = cur.parentElement;
-    }
-    if (!anchor) return;
+    const anchor = img.closest('a');
+    if (!anchor || !HTTP_URL.test(anchor.getAttribute('href') ?? '')) return;
 
-    const href = (anchor as HTMLAnchorElement).getAttribute('href') || '';
-    if (!/^https?:\/\//i.test(href)) return;
-    if (!img.getAttribute('src')?.startsWith(':/')) return;
-
-    let node: Node = img;
-    while (node.parentElement && node.parentElement !== anchor) {
-        const p = node.parentElement;
-        const kids = relevantChildren(p);
-        if (!(kids.length === 1 && kids[0] === node)) return;
-        node = p;
-    }
-
-    const topNode = node;
-    const anchorKids = relevantChildren(anchor);
-    if (!(anchorKids.length === 1 && anchorKids[0] === topNode)) return;
-
-    const grand = anchor.parentNode;
-    if (!grand) return;
-    grand.insertBefore(img, anchor);
-    grand.removeChild(anchor);
+    const hasOtherContent =
+        !!anchor.textContent.trim() || anchor.querySelectorAll(TEXTLESS_CONTENT_SELECTOR).length > 1;
+    if (!hasOtherContent) anchor.replaceWith(img);
 }

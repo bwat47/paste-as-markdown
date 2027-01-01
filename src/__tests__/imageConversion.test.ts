@@ -97,6 +97,30 @@ describe('image resource conversion', () => {
         expect(image?.parentElement?.tagName.toLowerCase()).toBe('figure');
     });
 
+    // The sanitizer strips the <svg> but leaves its empty wrapper beside the image.
+    test.each([
+        ['beside the image', (img: string, icon: string) => `${img}${icon}`],
+        ['nested with the image', (img: string, icon: string) => `<span>${img}${icon}</span>`],
+    ])('unwraps an external link with an empty icon wrapper %s', async (_, buildContent) => {
+        dataPostMock.mockResolvedValue({ id: 'res1' });
+        const content = buildContent(
+            `<img src="${ONE_BY_ONE_PNG_BASE64}" alt="shot">`,
+            '<span class="zoom"><svg></svg></span>'
+        );
+        const result = await processHtml(`<a href="https://example.com/original.png">${content}</a>`, options);
+
+        expect(result.body.querySelector('a')).toBeNull();
+        expect(result.body.querySelector('img')?.getAttribute('src')).toBe(':/res1');
+    });
+
+    test('keeps the external link when the anchor holds several images', async () => {
+        dataPostMock.mockResolvedValue({ id: 'res1' });
+        const img = `<img src="${ONE_BY_ONE_PNG_BASE64}" alt="shot">`;
+        const result = await processHtml(`<a href="https://example.com/gallery">${img}${img}</a>`, options);
+
+        expect(result.body.querySelectorAll('a img')).toHaveLength(2);
+    });
+
     test('keeps the external link when the anchor holds content beyond the picture', async () => {
         dataPostMock.mockResolvedValue({ id: 'res1' });
         const html =

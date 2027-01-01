@@ -393,6 +393,17 @@ describe('integration: convertHtmlToMarkdown', () => {
     });
 
     test.each([
+        ['a caption beside an image', (content: string) => content],
+        ['a figure with a caption', (content: string) => `<figure>${content}</figure>`],
+    ])('flattens %s inside an anchor', async (_caseName, wrap) => {
+        const content = '<img src="https://example.com/image.png" alt="Hero"><figcaption>Caption</figcaption>';
+        const { markdown } = await convertHtmlToMarkdown(`<a href="https://example.com">${wrap(content)}</a>`);
+
+        // Turndown moves the space after a leading image outside the link, hence the trim.
+        expect(markdown.trim()).toBe('[![Hero](https://example.com/image.png) Caption](https://example.com)');
+    });
+
+    test.each([
         [
             'replaces a single break inside an anchor with a space',
             '<a href="https://example.com"><span>Open on</span><br><span>Scrimba</span></a>',

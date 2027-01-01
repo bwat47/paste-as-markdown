@@ -12,7 +12,6 @@ import {
 import { protectLiteralHtmlTagMentions } from '../post/literals';
 import { unwrapPreWrappedTables } from '../post/tableWrappers';
 import { neutralizeCodeBlocksPreSanitize } from '../pre/codeNeutralize';
-import { pruneNonImageAnchorChildren } from '../pre/imageAnchorCleanup';
 import { promoteImageSizingStylesToAttributes } from '../pre/imageSizing';
 import { promoteLargestSrcsetCandidateToSrc } from '../pre/imageSrcset';
 import { normalizeTextCharacters } from '../pre/normalizeText';
@@ -48,10 +47,6 @@ export const PROCESSING_PASSES: PassCollections = {
             name: 'Image sizing promotion',
             // Runs before sanitization because DOMPurify strips sizing styles.
             execute: (body) => promoteImageSizingStylesToAttributes(body),
-        },
-        {
-            name: 'Image anchor cleanup',
-            execute: (body) => pruneNonImageAnchorChildren(body),
         },
         {
             name: 'Google Docs wrapper removal',

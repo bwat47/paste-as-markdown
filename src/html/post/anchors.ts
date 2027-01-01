@@ -27,6 +27,8 @@ const LINE_BREAKING_TAGS = [
     'dl',
     'dt',
     'dd',
+    'figure',
+    'figcaption',
     'h1',
     'h2',
     'h3',

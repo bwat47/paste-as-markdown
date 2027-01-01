@@ -37,6 +37,15 @@ describe('empty anchor cleanup', () => {
         expect(anchor!.querySelector('img')).not.toBeNull();
     });
 
+    test.each([true, false])('keeps link text beside an image (includeImages: %s)', async (includeImages) => {
+        const input =
+            '<a href="https://example.com"><img src="https://example.com/test.png" alt="Example"><span>Article title</span></a>';
+        const { body } = await processHtml(input, inertPasteOptions({ includeImages }));
+        const anchor = body.querySelector('a[href="https://example.com"]');
+        expect(anchor?.textContent).toBe('Article title');
+        expect(anchor?.querySelectorAll('img')).toHaveLength(includeImages ? 1 : 0);
+    });
+
     test('removes heading permalink anchors with visible glyphs', async () => {
         const input = `
             <h2 id="rate-limits">Rate Limits
