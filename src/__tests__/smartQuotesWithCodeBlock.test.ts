@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { describe, expect, test } from 'vitest';
 
 import { processHtml } from '../html/processHtml';
@@ -14,16 +12,13 @@ describe('smart quote normalization around code', () => {
         expect(body.querySelector('h2')?.textContent).toBe('Using "foo"');
     });
 
-    test('normalizes curly quotes in top paragraph even when selection includes a big code block', async () => {
-        const input = readFileSync(join(__dirname, 'clipboard_export.html'), 'utf8');
-        const { body } = await processHtml(input, inertPasteOptions({ normalizeQuotes: true }));
-        const html = body.innerHTML;
-
-        // Expect the “Copy as HTML / Plain Text” phrase to be normalized to straight quotes.
-        // We look for any occurrence of the phrase with straight quotes in the sanitized output.
-        expect(html).toContain('"Copy as HTML / Plain Text"');
-
-        // And ensure curly quotes no longer appear in that phrase.
-        expect(/“Copy as HTML \/ Plain Text”/.test(html)).toBe(false);
+    // Regression: ChatGPT nests <code> inside wrapper <div>s within <pre>. UI cleanup used to remove those
+    // wrappers along with the code, and the resulting error left the whole paste unnormalized.
+    test('keeps code nested in wrapper divs and still normalizes surrounding quotes', async () => {
+        const { body } = await processHtml(
+            '<p>A “quoted” phrase</p><pre><div><button>Copy</button></div><div><code>const s = “x”;</code></div></pre>',
+            inertPasteOptions({ normalizeQuotes: true })
+        );
+        expect(body.innerHTML).toBe('<p>A "quoted" phrase</p><pre><code>const s = “x”;</code></pre>');
     });
 });
