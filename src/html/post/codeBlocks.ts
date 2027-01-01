@@ -10,7 +10,7 @@
  */
 
 import { collectCodeText } from '../shared/codeText';
-import { findTopLevelCodeElements, isElement, isHtmlElement, isTextNode, onlyContains } from '../shared/dom';
+import { findTopLevelCodeElements, isHtmlElement, onlyContains } from '../shared/dom';
 import { isHighlightLanguage } from './highlightLanguages';
 
 /** Attribute used to carry a collapsed wrapper's classes onto the <pre> for later language inference. */
@@ -33,28 +33,22 @@ const LABEL_COLON_CHARS = new Set([':', '：']);
 /**
  * Class patterns that expose a language name in capture group 1, ordered by specificity.
  *
- * The `language-`/`lang-` names end on `[A-Za-z0-9+#]` rather than `\b` so punctuated languages survive:
+ * The `language-`/`lang-` names end on `[a-z0-9+#]` rather than `\b` so punctuated languages survive:
  * `\b` cannot match after `+` or `#`, so `language-c++` would otherwise backtrack and truncate to `c`.
  * Requiring a token character last also keeps a trailing separator out of the capture (`language-js-` becomes `js`).
  */
 const LANGUAGE_CLASS_PATTERNS: readonly RegExp[] = [
-    /\blanguage-([\w+#.-]*[A-Za-z0-9+#])/g,
-    /\blang-([\w+#.-]*[A-Za-z0-9+#])/g,
+    /\blanguage-([\w+#.-]*[a-z0-9+#])/gi,
+    /\blang-([\w+#.-]*[a-z0-9+#])/gi,
     /\bhighlight-source-([a-z0-9]+)\b/gi,
     /\bhighlight-(?:text-)?([a-z0-9]+)(?:-basic)?\b/gi,
     /\bbrush:\s*([a-z0-9]+)\b/gi,
-    /\bprettyprint\s+lang-([a-z0-9]+)\b/gi,
     /\bhljs-([a-z0-9]+)\b/gi,
     /\bcode-([a-z0-9]+)\b/gi,
 ];
 
-/**
- * Maps common language aliases to the name Joplin's highlighter expects.
- *
- * A `null` value marks a token that looks like a language but carries no highlighting intent
- * (generic wrapper/tooling classes such as `code` or `container`), so the fence is emitted bare.
- */
-const LANGUAGE_ALIASES: Readonly<Record<string, string | null>> = {
+/** Maps common language aliases to the name Joplin's highlighter expects. */
+const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
     js: 'javascript',
     mjs: 'javascript',
     cjs: 'javascript',
@@ -80,13 +74,6 @@ const LANGUAGE_ALIASES: Readonly<Record<string, string | null>> = {
     plain_text: 'txt',
     plaintext: 'txt',
     text: 'txt',
-    default: null,
-    none: null,
-    auto: null,
-    container: null,
-    code: null,
-    source: null,
-    sourcecode: null,
 };
 
 /** Outcome of scanning an element's previous siblings for a language label. */
@@ -121,7 +108,7 @@ function convertCodeMirrorEditors(body: HTMLElement): void {
         const lineElements = Array.from(content.querySelectorAll('.cm-line'));
         if (lineElements.length === 0) return;
 
-        const lines = lineElements.map((line) => extractCodeMirrorLineText(line));
+        const lines = lineElements.map((line) => line.textContent);
         const meaningfulContent = lines.some((line) => line.trim() !== '');
         if (!meaningfulContent) return;
 
@@ -140,22 +127,8 @@ function convertCodeMirrorEditors(body: HTMLElement): void {
     });
 }
 
-function extractCodeMirrorLineText(line: Element): string {
-    let text = '';
-    for (const node of Array.from(line.childNodes)) {
-        if (isTextNode(node)) {
-            text += node.textContent || '';
-        } else if (isElement(node)) {
-            if (node.tagName.toLowerCase() === 'br') {
-                continue;
-            }
-            text += extractCodeMirrorLineText(node);
-        }
-    }
-    return text;
-}
-
-function findAndUnwrapCodeBlocks(body: HTMLElement): HTMLElement[] {
+/** Each <pre> is returned once, even when both it and its wrappers match. */
+function findAndUnwrapCodeBlocks(body: HTMLElement): Set<HTMLElement> {
     const selectors = [
         'div.highlight',
         'div[class^="highlight-"]',
@@ -168,10 +141,10 @@ function findAndUnwrapCodeBlocks(body: HTMLElement): HTMLElement[] {
         'pre',
     ];
     const wrappers = Array.from(body.querySelectorAll<HTMLElement>(selectors.join(', ')));
-    const pres: HTMLElement[] = [];
+    const pres = new Set<HTMLElement>();
     for (const wrapperEl of wrappers) {
         const pre = unwrapCodeBlock(wrapperEl);
-        if (pre) pres.push(pre);
+        if (pre) pres.add(pre);
     }
     return pres;
 }
@@ -283,11 +256,7 @@ function shouldRemoveUIElement(element: Element): boolean {
             return true;
         }
     }
-    return (
-        /codeblock-button-wrapper|copy|fullscreen|toolbar/i.test(element.className) ||
-        element.tagName === 'DIV' ||
-        element.tagName === 'BUTTON'
-    );
+    return /codeblock-button-wrapper|copy|fullscreen|toolbar/i.test(element.className) || element.tagName === 'DIV';
 }
 
 function removeAdjacentUIContainers(pre: HTMLElement): void {
@@ -316,17 +285,6 @@ function isUiToolbarWrapper(element: HTMLElement): boolean {
         /\b(?:copy|clipboard|code[-_]?header|code[-_]?toolbar|snippet-controls|code-actions|toolbar)\b/i.test(className)
     ) {
         return true;
-    }
-    const button = element.querySelector('button, [role="button"]');
-    if (button) {
-        const buttonClasses = button.className || '';
-        if (/\bcopy|clipboard\b/i.test(buttonClasses)) {
-            return true;
-        }
-        const label = normalizeNbsp(button.textContent).trim().toLowerCase();
-        if (label === 'copy' || label.startsWith('copy ')) {
-            return true;
-        }
     }
     const text = normalizeNbsp(element.textContent).trim().toLowerCase();
     return text === 'copy' || text === 'copy code';
@@ -396,7 +354,7 @@ function scanPreviousSiblingsForLabel(element: HTMLElement): LabelScanResult {
         if (isHtmlElement(sibling)) {
             const language = extractLanguageFromLabelElement(sibling);
             if (language) {
-                consumeLabelElement(sibling);
+                sibling.remove();
                 return { status: 'found', language };
             }
             if (hasMeaningfulText(sibling)) {
@@ -406,14 +364,6 @@ function scanPreviousSiblingsForLabel(element: HTMLElement): LabelScanResult {
         sibling = sibling.previousElementSibling;
     }
     return { status: 'continue' };
-}
-
-function consumeLabelElement(label: HTMLElement): void {
-    const parent = label.parentElement;
-    label.remove();
-    if (parent) {
-        removeEmptyAncestors(parent);
-    }
 }
 
 function extractLanguageFromLabelElement(element: HTMLElement): string | null {
@@ -433,14 +383,7 @@ function extractLanguageFromLabelElement(element: HTMLElement): string | null {
     if (!withoutTrailingColon || /\s/.test(withoutTrailingColon)) {
         return null;
     }
-    const normalized = normalizeLangAlias(withoutTrailingColon);
-    if (!normalized) {
-        return null;
-    }
-    if (!isHighlightLanguage(normalized)) {
-        return null;
-    }
-    return normalized;
+    return resolveLanguage(withoutTrailingColon);
 }
 
 /**
@@ -459,23 +402,6 @@ function hasMeaningfulText(element: HTMLElement): boolean {
     const content = element.textContent;
     const text = normalizeNbsp(content).trim();
     return text.length > 0;
-}
-
-function removeEmptyAncestors(start: HTMLElement): void {
-    let current = start;
-    for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
-        if (current.tagName === 'BODY' || current.tagName === 'HTML') {
-            break;
-        }
-        if (current.children.length > 0) break;
-        const content = current.textContent;
-        const text = normalizeNbsp(content).trim();
-        if (text) break;
-        const parent = current.parentElement;
-        current.remove();
-        if (!parent) break;
-        current = parent;
-    }
 }
 
 function inferLanguageFromClasses(pre: HTMLElement, code: HTMLElement): string | null {
@@ -518,23 +444,17 @@ function collectClassSources(pre: HTMLElement, code: HTMLElement): string[] {
 function matchLanguageInClasses(classBlob: string, pattern: RegExp): string | null {
     for (const match of classBlob.matchAll(pattern)) {
         // Every LANGUAGE_CLASS_PATTERNS expression requires capture group 1.
-        const normalized = normalizeLangAlias(match[1]!);
-        if (normalized && isHighlightLanguage(normalized)) {
-            return normalized;
-        }
+        const language = resolveLanguage(match[1]!);
+        if (language) return language;
     }
     return null;
 }
 
-function normalizeLangAlias(raw: string): string | null {
-    const l = raw.toLowerCase();
-    if (Object.hasOwn(LANGUAGE_ALIASES, l)) {
-        return LANGUAGE_ALIASES[l] ?? null;
-    }
-    if (!/^[a-z0-9+#_.-]{1,40}$/.test(l)) {
-        return null;
-    }
-    return l;
+/** Resolve a raw name or alias to a known highlight language, e.g. `JS` becomes `javascript`; otherwise null. */
+function resolveLanguage(raw: string): string | null {
+    const name = raw.toLowerCase();
+    const language = Object.hasOwn(LANGUAGE_ALIASES, name) ? LANGUAGE_ALIASES[name]! : name;
+    return isHighlightLanguage(language) ? language : null;
 }
 
 function normalizeNbsp(text: string | null | undefined): string {

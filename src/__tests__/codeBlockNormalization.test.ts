@@ -72,6 +72,22 @@ describe('code block normalization & language inference', () => {
         expect(md).toMatch(/```ruby[\s\S]*puts :x/);
     });
 
+    test.each(['prettyprint LANG-js', 'LANGUAGE-js'])('matches language class case-insensitively: %s', async (cls) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre class="${cls}"><code>x</code></pre>`);
+        expect(markdown.trim()).toBe('```javascript\nx\n```');
+    });
+
+    test.each(['code', 'language-none', 'language-default'])('emits a bare fence for class "%s"', async (cls) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre class="${cls}"><code>x</code></pre>`);
+        expect(markdown.trim()).toBe('```\nx\n```');
+    });
+
+    test('consumes only the nearest language label before a wrapped block', async () => {
+        const html = '<div>python</div><div>js</div><div class="highlight"><pre>x</pre></div>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown.trim()).toBe('python\n\n```javascript\nx\n```');
+    });
+
     test('ignores highlight-only wrapper classes without base highlight', async () => {
         const html =
             '<div class="highlight-zzz"><pre><code>highlight(code, {language, ignoreIllegals})</code></pre></div>';
