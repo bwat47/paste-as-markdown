@@ -18,7 +18,7 @@ _examples comparing built-in paste as markdown feature with the plugin_
 
 ## Highlights
 
-- Sanitizes clipboard HTML with DOMPurify and removes copied buttons, toolbars, form controls, permalink anchors, and other interface clutter.
+- Sanitizes clipboard HTML with DOMPurify and removes copy buttons inside code blocks, toolbars, form controls, permalink anchors, and other interface clutter.
 - Repairs malformed lists, preserves numbering and nesting, and converts HTML checkboxes to GFM task lists.
 - Normalizes headings, links, whitespace, and document-editor markup without altering fenced code blocks.
 - Converts HTML tables and partial spreadsheet selections to Markdown tables while preserving line breaks inside cells.

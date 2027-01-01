@@ -1,7 +1,7 @@
 import { isElement, isTextNode } from '../shared/dom';
 
 /**
- * Prune non-image children from anchors that wrap images.
+ * Prune non-image children from anchors that wrap images. Preserve button labels alongside icons.
  *
  * Many platforms (e.g., Discourse) wrap an <img> in an <a> and append UI/metadata
  * elements (div/span/svg) as siblings inside the same anchor. Turndown will then
@@ -18,7 +18,7 @@ import { isElement, isTextNode } from '../shared/dom';
 export function pruneNonImageAnchorChildren(body: HTMLElement): void {
     // Find all images inside anchors, then build a Set of their parent anchors
     // This avoids iterating through text links that never contain images
-    const imgsInAnchors = body.querySelectorAll('a img');
+    const imgsInAnchors = body.querySelectorAll('a:not([role="button" i]) img');
     const anchorsWithImages = new Set<HTMLAnchorElement>();
 
     imgsInAnchors.forEach((img) => {
