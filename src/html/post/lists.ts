@@ -1,11 +1,11 @@
-import { unwrapElement } from '../shared/dom';
+import { isElement, isHtmlElement, unwrapElement } from '../shared/dom';
 
 const LIST_TAGS = new Set(['UL', 'OL']);
 
 const LI_TAG = 'LI';
 const P_TAG = 'P';
 const CHECKBOX_SELECTOR = 'input[type="checkbox"]';
-const CHECKBOX_CONTAINER_SELECTOR = 'li > p, li > div';
+const DIV_TAG = 'DIV';
 const DEFAULT_ORPHAN_LIST_TAG = 'ul';
 const ORDERED_LIST_START_ATTRIBUTE = 'start';
 
@@ -54,60 +54,32 @@ export function fixOrphanNestedLists(body: HTMLElement): void {
     });
 }
 
-function hasDirectChildCheckbox(container: HTMLElement): boolean {
-    return Array.from(container.children).some((child) => child.matches(CHECKBOX_SELECTOR));
-}
-
-/**
- * Some editors wrap task list checkboxes in a block container inside the list item:
- * <li><p><input type="checkbox"> Text</p></li>
- * <li><div class="checkbox-wrapper"><input type="checkbox"> Text</div></li> (Joplin's renderMarkup)
- * Turndown's GFM task list rule expects the checkbox to be a direct child of the <li>.
- * This helper unwraps those containers so the checkbox sits directly under the list item.
- *
- * Matching is on shape rather than on any editor's wrapper class, but the checkbox must be a
- * direct child of the container: unwrapping lifts its children exactly one level, so a deeper
- * checkbox would still not end up under the <li> and the container would have been removed for
- * nothing. That requirement also keeps a nested list item's checkbox from matching containers
- * further up the tree.
- */
-export function unwrapCheckboxContainers(body: HTMLElement): void {
-    const containers = body.querySelectorAll<HTMLElement>(CHECKBOX_CONTAINER_SELECTOR);
-    containers.forEach((container) => {
-        if (!hasDirectChildCheckbox(container)) return;
-        unwrapElement(container);
-    });
-}
-
 function isIgnorableNode(node: ChildNode): boolean {
     if (node.nodeType === Node.COMMENT_NODE) return true;
     return node.nodeType === Node.TEXT_NODE && (node.textContent?.trim() ?? '') === '';
 }
 
+function isTaskDiv(element: HTMLElement): boolean {
+    if (element.tagName !== DIV_TAG) return false;
+
+    const first = Array.from(element.childNodes).find((node) => !isIgnorableNode(node));
+    return !!first && isElement(first) && first.matches(CHECKBOX_SELECTOR);
+}
+
 /**
- * Rich text editors commonly wrap list item content in a paragraph
- * (`<li><p>Item</p></li>`). Turndown's paragraph rule pads its output with blank
- * lines, which the list item rule then indents into a whitespace-only line between
- * items, i.e. a loose list. Removing the wrapper makes the item's content inline
- * and the list renders tight without any Markdown post-processing.
- *
- * Only items holding a single paragraph are unwrapped: an item with two or more
- * paragraphs is genuinely multi-block content whose internal blank lines must
- * survive. Items with loose text alongside the paragraph are skipped as well,
- * since unwrapping would run that text into the paragraph's text.
+ * Turndown adds blank lines around paragraphs and task divs such as Joplin's
+ * checkbox wrapper. Unwrap a single block for tight lists, allowing nested
+ * lists after it. Keep boundaries around other blocks and loose text.
  */
-export function unwrapTightListItemParagraphs(body: HTMLElement): void {
+export function unwrapTightListItemBlocks(body: HTMLElement): void {
     const listItems = body.querySelectorAll<HTMLElement>('li');
     listItems.forEach((listItem) => {
-        const paragraphs = Array.from(listItem.children).filter((child) => child.tagName === P_TAG);
-        if (paragraphs.length !== 1) return;
+        const [block, ...rest] = Array.from(listItem.childNodes).filter((node) => !isIgnorableNode(node));
+        if (!block || !isHtmlElement(block)) return;
+        if (block.tagName !== P_TAG && !isTaskDiv(block)) return;
+        if (!rest.every((node) => LIST_TAGS.has(node.nodeName))) return;
 
-        const hasLooseText = Array.from(listItem.childNodes).some(
-            (node) => node.nodeType === Node.TEXT_NODE && (node.textContent?.trim() ?? '') !== ''
-        );
-        if (hasLooseText) return;
-
-        unwrapElement(paragraphs[0] as HTMLElement);
+        unwrapElement(block);
     });
 }
 

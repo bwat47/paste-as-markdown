@@ -8,7 +8,7 @@ async function toMarkdown(html: string, forceTightLists: boolean): Promise<strin
 }
 
 describe('Force tight lists (DOM preprocessing)', () => {
-    describe('paragraph-wrapped list items', () => {
+    describe('wrapped list items', () => {
         test('unordered items become tight when enabled', async () => {
             const html = '<ul><li><p>One</p></li><li><p>Two</p></li></ul>';
 
@@ -23,13 +23,14 @@ describe('Force tight lists (DOM preprocessing)', () => {
             expect(await toMarkdown(html, false)).toBe('1. First\n\n2. Second');
         });
 
-        test('task list items become tight when enabled', async () => {
-            const html = `<ul class="contains-task-list">
-<li class="task-list-item enabled"><p><input class="task-list-item-checkbox" type="checkbox"> Do</p></li>
-<li class="task-list-item enabled"><p><input class="task-list-item-checkbox" type="checkbox" checked> Done</p></li>
-</ul>`;
+        test.each(['p', 'div'])('tightens <%s>-wrapped tasks only when enabled', async (tag) => {
+            const html = `<ul>
+                <li><${tag}> <input type="checkbox" disabled> Do</${tag}></li>
+                <li><${tag}><input type="checkbox" checked disabled> Done</${tag}></li>
+            </ul>`;
 
             expect(await toMarkdown(html, true)).toBe('- [ ] Do\n- [x] Done');
+            expect(await toMarkdown(html, false)).toBe('- [ ] Do\n\n- [x] Done');
         });
 
         test('blockquoted items become tight when enabled', async () => {
@@ -107,6 +108,19 @@ describe('Force tight lists (DOM preprocessing)', () => {
     });
 
     describe('content that must stay loose', () => {
+        test('keeps ordinary divs and divs with inline checkboxes intact', async () => {
+            const html =
+                '<ul><li><div>One</div></li><li><div>Two <input type="checkbox">options</div></li><li>Three</li></ul>';
+
+            expect(await toMarkdown(html, true)).toBe('- One\n\n- Two options\n\n- Three');
+        });
+
+        test('preserves a second block after a div-wrapped task', async () => {
+            const html = '<ul><li><div><input type="checkbox"> Task</div><p>Details</p></li><li>Next</li></ul>';
+
+            expect(await toMarkdown(html, true)).toBe('- [ ] Task\n\n\tDetails\n\n- Next');
+        });
+
         test('multi-paragraph items keep their internal blank line', async () => {
             const html = '<ul><li><p>One a</p><p>One b</p></li><li><p>Two</p></li></ul>';
 

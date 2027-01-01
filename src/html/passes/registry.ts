@@ -6,9 +6,8 @@ import { normalizeImageAltAttributes, removeUnrenderableImages } from '../post/i
 import {
     fixOrphanNestedLists,
     mergeAdjacentLists,
-    unwrapCheckboxContainers,
     unwrapInvalidListWrappers,
-    unwrapTightListItemParagraphs,
+    unwrapTightListItemBlocks,
 } from '../post/lists';
 import { protectLiteralHtmlTagMentions } from '../post/literals';
 import { unwrapPreWrappedTables } from '../post/tableWrappers';
@@ -93,12 +92,7 @@ export const PROCESSING_PASSES: PassCollections = {
             name: 'Post-sanitize plain heading text enforcement',
             execute: (body) => stripHeadingFormatting(body),
         },
-        {
-            name: 'Post-sanitize checkbox container unwrap',
-            execute: (body) => unwrapCheckboxContainers(body),
-        },
-        // Invalid list wrappers must be removed after checkbox containers are unwrapped and before
-        // orphaned sub-lists are repaired, so the latter pass sees the corrected list structure.
+        // Repair invalid wrappers before assigning orphaned sub-lists to their parent items.
         {
             name: 'Post-sanitize invalid list wrapper unwrap',
             execute: (body) => unwrapInvalidListWrappers(body),
@@ -115,9 +109,9 @@ export const PROCESSING_PASSES: PassCollections = {
             execute: (body) => mergeAdjacentLists(body),
         },
         {
-            name: 'Post-sanitize tight list paragraph unwrap',
+            name: 'Post-sanitize tight list item block unwrap',
             condition: (options) => options.forceTightLists,
-            execute: (body) => unwrapTightListItemParagraphs(body),
+            execute: (body) => unwrapTightListItemBlocks(body),
         },
         {
             name: 'Unwrap pre-wrapped tables',

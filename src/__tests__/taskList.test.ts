@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 
-import { unwrapCheckboxContainers } from '../html/post/lists';
 import { LIST_INDENTATION } from '../types';
 import { convertHtmlToMarkdown } from './helpers/pasteConversion';
 
@@ -50,7 +49,7 @@ describe('task list conversion (GFM)', () => {
         expect(markdown.trim()).toBe('- [ ] ABC\n- [ ] 123\n\t- [ ] 456\n\t- [ ] 789');
     });
 
-    test('checkbox wrapped in paragraph is promoted before conversion', async () => {
+    test('converts paragraph-wrapped checkboxes in a clipboard fragment', async () => {
         const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -80,7 +79,7 @@ describe('task list conversion (GFM)', () => {
         expect(markdown).toMatch(/- \[ \]\s+Verify Field Chooser has access to all fields/);
     });
 
-    test('Joplin checkbox wrappers are promoted before conversion', async () => {
+    test('preserves nesting and checkbox state in both Joplin list styles', async () => {
         const html = `<ul data-is-checklist="1">
 <li class="md-checkbox joplin-checkbox"><div class="checkbox-wrapper"><input type="checkbox" id="md-checkbox-0" disabled="disabled">ABC</div></li>
 <li class="md-checkbox joplin-checkbox"><div class="checkbox-wrapper"><input type="checkbox" id="md-checkbox-1" checked="checked" disabled="disabled">Test</div>
@@ -90,35 +89,19 @@ describe('task list conversion (GFM)', () => {
 </li>
 </ul>`;
 
-        // Indentation is spelled out so the nesting assertion does not ride on the product default.
-        const { markdown } = await convertHtmlToMarkdown(html, { listIndentation: LIST_INDENTATION.TABS });
-        const md = markdown.trim();
+        const options = { listIndentation: LIST_INDENTATION.TABS };
+        const tight = await convertHtmlToMarkdown(html, { ...options, forceTightLists: true });
+        const loose = await convertHtmlToMarkdown(html, { ...options, forceTightLists: false });
 
-        expect(md).toMatch(/^-\s+\[ \]\s+ABC$/m);
-        expect(md).toMatch(/^-\s+\[x\]\s+Test$/m);
-        expect(md).toMatch(/^\t-\s+\[ \]\s+AAA$/m);
+        expect(tight.markdown).toBe('- [ ] ABC\n- [x] Test\n\t- [ ] AAA');
+        expect(loose.markdown).toBe('- [ ] ABC\n\n- [x] Test\n\n\t- [ ] AAA');
     });
 
-    // The wrapper unwrap keys on shape, not on any editor's wrapper class, so an unclassed
-    // container is promoted the same way Joplin's `checkbox-wrapper` div is.
-    test('unclassed div wrapper is promoted before conversion', async () => {
-        const html = `<ul><li><div><input type="checkbox">ABC</div></li></ul>`;
+    test('a deeper checkbox does not turn the item into a task', async () => {
+        const html = '<ul><li><div><span><input type="checkbox">ABC</span></div></li><li>Next</li></ul>';
 
-        const { markdown } = await convertHtmlToMarkdown(html);
+        const { markdown } = await convertHtmlToMarkdown(html, { forceTightLists: true });
 
-        expect(markdown.trim()).toMatch(/^-\s+\[ \]\s+ABC$/);
-    });
-
-    // Unwrapping lifts children one level only, so a deeper checkbox is left alone rather than
-    // having its wrapper stripped for no gain. Asserted on the DOM rather than through the
-    // converter: an intact wrapper and an unwrapped one both render as `- ABC`, so the markdown
-    // cannot tell whether the pass respected the guard.
-    test('wrapper is left intact when the checkbox is not a direct child', () => {
-        const body = window.document.createElement('div');
-        body.innerHTML = `<ul><li><div class="checkbox-wrapper"><span><input type="checkbox">ABC</span></div></li></ul>`;
-
-        unwrapCheckboxContainers(body);
-
-        expect(body.querySelector('li > div.checkbox-wrapper')).not.toBeNull();
+        expect(markdown).toBe('- ABC\n\n- Next');
     });
 });
