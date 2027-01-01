@@ -1,26 +1,14 @@
-import { isElement, isTextNode } from '../shared/dom';
+import { isTextNode } from '../shared/dom';
 
 const ANCHOR_TAG = 'a';
-const PICTURE_TAG = 'picture';
-const SOURCE_TAG = 'source';
 
 function isWhitespace(node: Node): boolean {
     return isTextNode(node) && !node.textContent.trim();
 }
 
-/**
- * A <source> is an alternative for the same <picture> image, not separate anchor content.
- * The check stays parent-scoped so a <source> outside a <picture> still blocks unwrapping.
- */
-function isPictureSource(parent: Element, child: Node): boolean {
-    return (
-        parent.tagName.toLowerCase() === PICTURE_TAG && isElement(child) && child.tagName.toLowerCase() === SOURCE_TAG
-    );
-}
-
-/** Child nodes that count as anchor content: whitespace and picture sources do not. */
+/** Child nodes that count as anchor content: whitespace does not. */
 function relevantChildren(el: Element): Node[] {
-    return Array.from(el.childNodes).filter((n) => !isWhitespace(n) && !isPictureSource(el, n));
+    return Array.from(el.childNodes).filter((n) => !isWhitespace(n));
 }
 
 /**

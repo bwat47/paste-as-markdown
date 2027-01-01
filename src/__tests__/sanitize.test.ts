@@ -46,10 +46,16 @@ describe('HTML sanitizer', () => {
         expect(sanitize(`<p>Before${html}After</p>`)).toBe('<p>BeforeAfter</p>');
     });
 
-    test('preserves checkbox inputs and their task-list attributes', () => {
-        expect(sanitize('<input type="checkbox" checked disabled>')).toBe(
-            '<input type="checkbox" checked="" disabled="">'
-        );
+    test('preserves checkbox inputs and their checked state', () => {
+        expect(sanitize('<input type="checkbox" checked disabled>')).toBe('<input type="checkbox" checked="">');
+    });
+
+    test('unwraps picture elements down to their image', () => {
+        expect(
+            sanitize(
+                '<picture><source srcset="https://example.com/a.webp"><img src="https://example.com/a.png"></picture>'
+            )
+        ).toBe('<img src="https://example.com/a.png">');
     });
 
     test('accepts checkbox type case-insensitively', () => {

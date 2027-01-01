@@ -63,30 +63,27 @@ const SANITIZER_ALLOWED_TAGS_BASE = [
     'td',
 ];
 
-// Add form-related attributes needed for checkbox detection (type, checked, disabled) for task lists.
+// Add form-related attributes needed for checkbox detection (type, checked) for task lists.
 const SANITIZER_ALLOWED_ATTRS_BASE = [
     'href',
     'name',
     'id',
     'title',
-    'aria-label',
-    'aria-labelledby',
     'colspan',
-    'rowspan',
-    'align',
     'class',
     'type',
     'checked',
-    'disabled',
     'start', // for ordered lists, to preserve numbering when converting to Markdown
 ];
 
-const SANITIZER_IMAGE_TAGS = ['img', 'picture', 'source'];
+// <picture> and <source> are deliberately absent: srcset is stripped, so only the <img> carries a
+// usable source. Dropping the wrappers leaves the <img> in place.
+const SANITIZER_IMAGE_TAGS = ['img'];
 // Title is already included in SANITIZER_ALLOWED_ATTRS_BASE
 const SANITIZER_IMAGE_ATTRS = ['src', 'alt', 'width', 'height'];
 
 // URI validation is delegated to DOMPurify defaults. DOMPurify permits data: URIs only
-// for its media-tag allowlist (DATA_URI_TAGS), including img and source.
+// for its media-tag allowlist (DATA_URI_TAGS), including img.
 
 export interface SanitizerConfigOptions {
     includeImages: boolean;
@@ -107,7 +104,7 @@ export function buildSanitizerConfig(opts: SanitizerConfigOptions): Config {
         // Keep content of removed wrappers; script/style and their contents are dropped
         // via DOMPurify's FORBID_CONTENTS defaults.
         KEEP_CONTENT: true,
-        // Only retain ARIA attributes explicitly included in ALLOWED_ATTR
+        // ARIA attributes have no Markdown equivalent
         ALLOW_ARIA_ATTR: false,
         // Prevent retaining data-* attributes which can store payloads
         ALLOW_DATA_ATTR: false,
