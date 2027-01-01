@@ -15,8 +15,11 @@ const ORDERED_LIST_START_ATTRIBUTE = 'start';
 const DEFAULT_ORDERED_LIST_START = 1;
 const DEFAULT_BULLET_MARKER = '-';
 
-/** Task item content: checkbox marker in group 1, the rest in group 2 (e.g. `[x]  Done` gives `[x]` and `  Done`). */
-const TASK_ITEM_PATTERN = /^(\[[ xX]\])([\s\S]*)$/;
+/**
+ * Task item content: checkbox marker in group 1, the rest in group 2 (e.g. `[x]  Done` gives `[x]` and `  Done`).
+ * The marker must be followed by whitespace or the end, so links such as `[X](https://example.org/)` do not match.
+ */
+const TASK_ITEM_PATTERN = /^(\[[ xX]\])(?=\s|$)([\s\S]*)$/;
 const LEADING_WHITESPACE_PATTERN = /^\s+/;
 
 const TURNDOWN_OPTIONS = {

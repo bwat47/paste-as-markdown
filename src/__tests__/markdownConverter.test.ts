@@ -72,4 +72,12 @@ describe('domToMarkdown with trusted, processed DOMs', () => {
 
         expect(domToMarkdown(body, OPTIONS)).toBe('- [x] Done\n- [ ]');
     });
+
+    test('does not treat links with task-like text as task checkboxes', () => {
+        const body = document.createElement('body');
+        body.innerHTML =
+            '<ul><li><a href="https://example.org/">X</a></li><li><a href="https://example.org/">x</a> details</li></ul>';
+
+        expect(domToMarkdown(body, OPTIONS)).toBe('- [X](https://example.org/)\n- [x](https://example.org/) details');
+    });
 });
