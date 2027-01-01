@@ -1,20 +1,21 @@
-import { findTopLevelCodeElements, isElement, isTextNode } from '../shared/dom';
+import { collectCodeText } from '../shared/codeText';
+import { findTopLevelCodeElements } from '../shared/dom';
 
 /**
- * Flatten a code block subtree to plain text, mapping <br> to a newline.
- *
- * The DOM keeps a code block's line breaks as <br> elements, which textContent drops entirely,
- * so reading the text back needs an explicit walk rather than a single property access.
+ * Flatten a code fragment that will later be merged with its siblings. A fragment ending in a block
+ * row stays wrapped in one, so the merge still knows that its final line break is pending.
  */
-function collectTextWithLineBreaks(node: Node): string {
-    if (isTextNode(node)) return node.textContent || '';
-    if (isElement(node)) {
-        if (node.tagName.toLowerCase() === 'br') return '\n';
-        let out = '';
-        for (const child of Array.from(node.childNodes)) out += collectTextWithLineBreaks(child);
-        return out;
+function flattenCodeFragment(code: HTMLElement): void {
+    const { text, pendingBreak } = collectCodeText(code);
+    if (!pendingBreak) {
+        code.textContent = text;
+        return;
     }
-    return '';
+    const row = code.ownerDocument.createElement('div');
+    // `collectCodeText` folds a row's trailing newline into `pendingBreak`, so pad one when `text`
+    // already ends with a blank line to keep it from being stripped on the merge pass.
+    row.textContent = text.endsWith('\n') ? `${text}\n` : text;
+    code.replaceChildren(row);
 }
 
 /**
@@ -29,12 +30,11 @@ export function neutralizeCodeBlocksPreSanitize(body: HTMLElement): void {
             return;
         }
         const codes = findTopLevelCodeElements(pre);
-        const targets = codes.length > 0 ? codes : [pre];
-        targets.forEach((target) => {
-            const text = collectTextWithLineBreaks(target);
-            // A fragment containing only <br> may separate two inline code fragments.
-            if (!text) return;
-            target.textContent = text;
-        });
+        if (codes.length > 1) {
+            codes.forEach(flattenCodeFragment);
+            return;
+        }
+        const target = codes[0] ?? pre;
+        target.textContent = collectCodeText(target).text;
     });
 }

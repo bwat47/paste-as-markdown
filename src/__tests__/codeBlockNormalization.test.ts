@@ -308,7 +308,6 @@ describe('code block normalization & language inference', () => {
         '<button class="copy-button">⧉</button>',
         '<span role="button" aria-label="Copy to clipboard">⧉</span>',
         '<div role="toolbar">TypeScript<button>Copy</button></div>',
-        '<div class="code-toolbar">TypeScript<button>Copy</button></div>',
     ])('excludes %s between code fragments without losing the line break', async (control) => {
         const { markdown } = await convertHtmlToMarkdown(`<pre><code>one</code>${control}\n<code>two</code></pre>`);
         expect(markdown).toBe('```\none\ntwo\n```');
@@ -322,7 +321,14 @@ describe('code block normalization & language inference', () => {
         expect(markdown).toBe('```\nLabel: Copy\nNext\n```');
     });
 
-    test('excludes copy toolbars and line-number spans when merging multiple <code> elements', async () => {
+    test('keeps the label of a class-only toolbar between code fragments', async () => {
+        const html =
+            '<pre><code>one</code><div class="code-toolbar">TypeScript<button>Copy</button></div>\n<code>two</code></pre>';
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe('```\none\nTypeScript\ntwo\n```');
+    });
+
+    test('excludes copy buttons and line-number spans when merging multiple <code> elements', async () => {
         const blockWrapped = `
 <pre>
     <div class="code-toolbar"><span>TypeScript</span><button>Copy</button></div>
@@ -332,7 +338,7 @@ describe('code block normalization & language inference', () => {
     </div>
 </pre>`;
         const { markdown: blockMd } = await convertHtmlToMarkdown(blockWrapped);
-        expect(blockMd).toBe('```typescript\nconst a = 1;\nconst b = 2;\n```');
+        expect(blockMd).toBe('```typescript\nTypeScript\nconst a = 1;\nconst b = 2;\n```');
 
         const inlineLineNumbers =
             '<pre><span class="line-number">1</span><code>const a = 1;</code>\n<span class="line-number">2</span><code>const b = 2;</code><button>Copy</button></pre>';
@@ -357,4 +363,106 @@ describe('code block normalization & language inference', () => {
         const { markdown } = await convertHtmlToMarkdown(html);
         expect(markdown).toBe('```\nouter inner\n```');
     });
+
+    test.each([
+        ['block rows', '<div>a</div><div>b</div>', 'a\nb'],
+        ['pretty-printed block rows', '\n<div>a</div>\n<div>  b</div>\n', 'a\n  b'],
+        ['empty and break-only rows', '<div>a</div><div></div><div><br></div><div>b</div>', 'a\n\n\nb'],
+        ['<br> between rows', '<div>a</div><br><div>b</div>', 'a\n\nb'],
+        ['<br> after a nested row', '<div><div>a</div><br></div><div>b</div>', 'a\n\nb'],
+        ['nested rows', '<div><div>a</div><div>b</div></div><div>c</div>', 'a\nb\nc'],
+        ['blank lines between rows', '<div>a</div>\n\n<div>b</div>', 'a\n\nb'],
+        ['indented blank line between rows', '<div>a</div>\n  \n  <div>b</div>', 'a\n\nb'],
+        ['trailing spaces before row breaks', '<div>a</div> \n  <div>b</div>', 'a\nb'],
+        ['formatting inside nested rows', '<div>a</div><div>\n  <div>b</div>\n</div>\n<div>c</div>', 'a\nb\nc'],
+        ['trailing spaces in nested rows', '<div>\n  <div>a</div> \n</div>\n<div>b</div>', 'a\nb'],
+        ['rows in inline wrappers', '<span><div>a</div></span>\n<span><div>b</div></span>', 'a\nb'],
+        ['rows beside inline text', 'x<span><div>a</div></span>y', 'x\na\ny'],
+        ['indentation before a row', 'if:\n    <div>a</div>', 'if:\n    a'],
+        ['rows ending in breaks', '<div>a<br></div>\n<div>b\n</div>c', 'a\nb\nc'],
+        ['code in a toolbar wrapper', '<div class="code-toolbar">a\nb</div>', 'a\nb'],
+        [
+            'code in a toolbar wrapper beside a copy button',
+            '<div class="toolbar">a</div><button class="copy-button">Copy</button>',
+            'a',
+        ],
+        ['code in a fullscreen wrapper', '<div class="fullscreen"><div>a</div><div>b</div></div>', 'a\nb'],
+        ['line-number gutters', '<span class="line-number">1</span>a\n<span class="lineno"> 2 </span>b', 'a\nb'],
+        [
+            'gutters in block rows',
+            '<div><span class="lineno">1</span>a</div><div><span class="lineno">2</span>b</div>',
+            'a\nb',
+        ],
+        ['punctuation in a line-number element', 'a\n<span class="line-number">)</span>', 'a\n)'],
+        ['code in a line-number element', '<span class="line-number">1 foo()</span>\nb', '1 foo()\nb'],
+        ['class-marked copy controls', 'a<button class="copy-button">Copy</button>\nb', 'a\nb'],
+    ])('reads %s with or without a single <code>', async (_, content, expected) => {
+        for (const html of [`<pre><code>${content}</code></pre>`, `<pre>${content}</pre>`]) {
+            const { markdown } = await convertHtmlToMarkdown(html);
+            expect(markdown).toBe(`\`\`\`\n${expected}\n\`\`\``);
+        }
+    });
+
+    test.each([
+        ['newline', '\n', 'a\nb'],
+        ['<br>', '<br>', 'a\n\nb'],
+        ['no separator', '', 'a\nb'],
+        ['blank line', '\n\n', 'a\n\nb'],
+        ['another <code> element', '\n<code>x</code>', 'a\nx\nb'],
+        ['comment before newline', '<!-- sep -->\n', 'a\nb'],
+    ])('merges <code> elements ending in block rows separated by %s', async (_, separator, expected) => {
+        const html = `<pre><code><div>a</div></code>${separator}<code><div>b</div></code></pre>`;
+        const { markdown } = await convertHtmlToMarkdown(html);
+        expect(markdown).toBe(`\`\`\`\n${expected}\n\`\`\``);
+    });
+
+    test.each([
+        ['empty row', '<code><div>a</div></code>\n<code><div></div></code>\n<code><div>b</div></code>', 'a\n\nb'],
+        [
+            'break-only row',
+            '<code><div>a</div></code>\n<code><div><br></div></code>\n<code><div>b</div></code>',
+            'a\n\nb',
+        ],
+        ['fragment ending in empty row', '<code><div>a</div><div></div></code>\n<code><div>b</div></code>', 'a\n\nb'],
+        [
+            'fragment ending in break-only row',
+            '<code><div>a</div><div><br></div></code>\n<code><div>b</div></code>',
+            'a\n\nb',
+        ],
+        [
+            'trailing spaces between block-wrapped codes',
+            '<div><code>a</code></div> \n    <div><code>b</code></div>',
+            'a\nb',
+        ],
+        [
+            'inline-wrapped code',
+            '<span><code><div>a</div></code></span>\n<span><code><div>b</div></code></span>',
+            'a\nb',
+        ],
+        ['trailing empty inline span', '<code><div>a</div><span></span></code>\n<code><div>b</div></code>', 'a\nb'],
+        ['<br> between block-wrapped codes', '<div><code>a</code></div><br><div><code>b</code></div>', 'a\n\nb'],
+        ...['1.', '1:', '1 |', '1)'].map((label) => [
+            `"${label}" gutter`,
+            `<span class="line-number">${label}</span><code>a</code>\n<span class="line-number">${label}</span><code>b</code>`,
+            'a\nb',
+        ]),
+        [
+            'multi-line gutter column',
+            '<div class="lineno"><span>1</span>\n<span>2</span></div><code>const a = 1;</code>\n<code>const b = 2;</code>',
+            'const a = 1;\nconst b = 2;',
+        ],
+    ])('handles %s without duplicating breaks or leaking gutters', async (_, content, expected) => {
+        const { markdown } = await convertHtmlToMarkdown(`<pre>${content}</pre>`);
+        expect(markdown).toBe(`\`\`\`\n${expected}\n\`\`\``);
+    });
+
+    test.each(['<button class="copy-button">Copy</button>', '<span class="line-number">1</span>'])(
+        'drops UI-only code blocks containing %s',
+        async (content) => {
+            for (const html of [`<pre><code>${content}</code></pre>`, `<pre>${content}</pre>`]) {
+                const { markdown } = await convertHtmlToMarkdown(html);
+                expect(markdown).toBe('');
+            }
+        }
+    );
 });
