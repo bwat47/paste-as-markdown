@@ -16,6 +16,10 @@ async function markdown(html: string): Promise<string> {
 }
 
 describe('Desktop Word lists', () => {
+    test('recognizes numbered markers with a trailing left-to-right mark', async () => {
+        expect(await markdown(wordItem('First', 1, '1.&#8206;'))).toBe('1. First');
+    });
+
     test('reconstructs the desktop sample hierarchy while preserving formatting and links', async () => {
         const html =
             '<h1>Bugs and Issues Addressed</h1>' +

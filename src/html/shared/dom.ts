@@ -12,8 +12,6 @@ export function onlyContains(wrapper: Element, child: Element): boolean {
  * Checks both the element itself and its ancestors.
  */
 export function isInCode(el: Element): boolean {
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'code' || tag === 'pre') return true;
     return !!el.closest('code, pre');
 }
 

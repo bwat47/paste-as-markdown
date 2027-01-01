@@ -92,7 +92,7 @@ export function normalizeCodeBlocks(body: HTMLElement): void {
         removeAdjacentUIContainers(pre);
         const code = pre.querySelector('code')!;
         trimCodeWhitespace(code);
-        if (isEmptyCodeBlock(code)) {
+        if (!code.textContent) {
             pre.remove();
             return;
         }
@@ -286,7 +286,7 @@ function isUiToolbarWrapper(element: HTMLElement): boolean {
     ) {
         return true;
     }
-    const text = normalizeNbsp(element.textContent).trim().toLowerCase();
+    const text = element.textContent.trim().toLowerCase();
     return text === 'copy' || text === 'copy code';
 }
 
@@ -306,29 +306,16 @@ function trimCodeWhitespace(code: HTMLElement): void {
     }
 }
 
-function isEmptyCodeBlock(code: HTMLElement): boolean {
-    return !code.textContent || code.textContent.replace(/\s+/g, '') === '';
-}
-
 function normalizeLanguageClass(pre: HTMLElement, code: HTMLElement): void {
     const labelLanguage = consumeLanguageLabel(pre);
     const languageFromClasses = inferLanguageFromClasses(pre, code);
     // Priority: class-based detection > label-based detection
     // Rationale: Classes are explicit semantic markers, labels might be decorative headers
     const language = languageFromClasses ?? labelLanguage;
-    // Remove existing language markers regardless of inference result so we don't leak invalid fences
-    const cleaned = code.className
-        .split(/\s+/)
-        .filter((c) => c && !/^lang(?:uage)?-/i.test(c) && !/^highlight-source-/i.test(c));
-    const cleanedClass = cleaned.join(' ');
-    if (cleanedClass) {
-        code.className = cleanedClass;
+    if (language) {
+        code.className = `language-${language}`;
     } else {
         code.removeAttribute('class');
-    }
-    if (!language) return;
-    if (!code.classList.contains(`language-${language}`)) {
-        code.classList.add(`language-${language}`);
     }
 }
 
@@ -357,7 +344,7 @@ function scanPreviousSiblingsForLabel(element: HTMLElement): LabelScanResult {
                 sibling.remove();
                 return { status: 'found', language };
             }
-            if (hasMeaningfulText(sibling)) {
+            if (sibling.textContent.trim()) {
                 return { status: 'blocked' };
             }
         }
@@ -375,7 +362,7 @@ function extractLanguageFromLabelElement(element: HTMLElement): string | null {
     if (!content) {
         return null;
     }
-    const trimmed = normalizeNbsp(content).trim();
+    const trimmed = content.trim();
     if (!trimmed) {
         return null;
     }
@@ -396,12 +383,6 @@ function stripTrailingColons(text: string): string {
         end -= 1;
     }
     return text.slice(0, end);
-}
-
-function hasMeaningfulText(element: HTMLElement): boolean {
-    const content = element.textContent;
-    const text = normalizeNbsp(content).trim();
-    return text.length > 0;
 }
 
 function inferLanguageFromClasses(pre: HTMLElement, code: HTMLElement): string | null {
@@ -455,8 +436,4 @@ function resolveLanguage(raw: string): string | null {
     const name = raw.toLowerCase();
     const language = Object.hasOwn(LANGUAGE_ALIASES, name) ? LANGUAGE_ALIASES[name]! : name;
     return isHighlightLanguage(language) ? language : null;
-}
-
-function normalizeNbsp(text: string | null | undefined): string {
-    return (text ?? '').replace(/\u00A0/g, ' ');
 }

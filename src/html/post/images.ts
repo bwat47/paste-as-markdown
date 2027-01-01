@@ -62,16 +62,9 @@ export function removeUnrenderableImages(body: HTMLElement): void {
     });
 }
 
-/**
- * Sanitize and cap alt text for auto-generated values.
- */
-function sanitizeGeneratedAlt(raw: string): string {
-    let out = normalizeAltText(raw);
-    if (!out) out = 'image';
-    if (out.length > MAX_ALT_TEXT_LENGTH) {
-        out = out.slice(0, MAX_ALT_TEXT_LENGTH - 3) + '...';
-    }
-    return out;
+function truncateGeneratedAlt(alt: string): string {
+    const ellipsis = '...';
+    return alt.length > MAX_ALT_TEXT_LENGTH ? alt.slice(0, MAX_ALT_TEXT_LENGTH - ellipsis.length) + ellipsis : alt;
 }
 
 /**
@@ -95,7 +88,7 @@ export function normalizeImageAltAttributes(body: HTMLElement): void {
         } else {
             // Missing or empty alt - generate fallback from src
             const src = img.getAttribute('src') || '';
-            const fallback = sanitizeGeneratedAlt(deriveAltFromSrc(src));
+            const fallback = truncateGeneratedAlt(deriveAltFromSrc(src));
             img.setAttribute('alt', fallback);
         }
     });

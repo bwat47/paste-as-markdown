@@ -6,6 +6,11 @@ import { convertHtmlToMarkdown } from './helpers/pasteConversion';
  * Focused tests for code block normalization & language inference introduced in refactor.
  */
 describe('code block normalization & language inference', () => {
+    test('drops a whitespace-only code block without consuming a preceding language label', async () => {
+        const { markdown } = await convertHtmlToMarkdown('<div>Python</div><pre><code> &nbsp; </code></pre><p>End</p>');
+        expect(markdown.trim()).toBe('Python\n\nEnd');
+    });
+
     test('adds missing <code> element inside <pre>', async () => {
         const html = '<pre>line1\nline2</pre>';
         const { markdown: md } = await convertHtmlToMarkdown(html);
